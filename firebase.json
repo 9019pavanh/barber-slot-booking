@@ -16,7 +16,7 @@
         ]
       },
       {
-        "source": "/@(icons|img)/**",
+        "source": "/icons/**",
         "headers": [
           {
             "key": "Cache-Control",

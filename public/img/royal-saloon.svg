@@ -1,42 +1,57 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 420">
   <defs>
-    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2f52"/><stop offset="1" stop-color="#5c1a27"/></linearGradient>
-    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b8861b"/><stop offset=".5" stop-color="#f3d488"/><stop offset="1" stop-color="#b8861b"/></linearGradient>
-    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3d6"/><stop offset="1" stop-color="#f0c879"/></linearGradient>
-    <clipPath id="pole"><rect x="0" y="0" width="34" height="150" rx="17"/></clipPath>
+    <linearGradient id="wall" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#14182b"/><stop offset="1" stop-color="#232a45"/></linearGradient>
+    <linearGradient id="floor" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#6b4226"/><stop offset="1" stop-color="#3d2414"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#a8761a"/><stop offset=".45" stop-color="#f6dc96"/><stop offset="1" stop-color="#a8761a"/></linearGradient>
+    <linearGradient id="mirror" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#c9d6e3"/><stop offset=".5" stop-color="#eef3f8"/><stop offset="1" stop-color="#aebdcc"/></linearGradient>
+    <linearGradient id="leather" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#9b2a37"/><stop offset="1" stop-color="#5e1520"/></linearGradient>
+    <linearGradient id="chrome" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6d6f75"/><stop offset=".5" stop-color="#e9eaee"/><stop offset="1" stop-color="#6d6f75"/></linearGradient>
+    <radialGradient id="glow" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#ffe6a8" stop-opacity=".55"/><stop offset="1" stop-color="#ffe6a8" stop-opacity="0"/></radialGradient>
+    <pattern id="panel" width="60" height="420" patternUnits="userSpaceOnUse"><rect width="60" height="420" fill="none"/><rect x="58" width="2" height="420" fill="#ffffff" opacity=".04"/></pattern>
+    <g id="bulb"><circle r="5.5" fill="#fff6d8"/><circle r="12" fill="url(#glow)"/></g>
+    <g id="station">
+      <!-- mirror with bulbs -->
+      <rect x="-70" y="-150" width="140" height="170" rx="10" fill="url(#gold)"/>
+      <rect x="-60" y="-140" width="120" height="150" rx="6" fill="url(#mirror)"/>
+      <path d="M-40 -130 L-10 -130 L-55 0 L-60 0Z" fill="#fff" opacity=".35"/>
+      <use href="#bulb" x="-70" y="-130"/><use href="#bulb" x="-70" y="-95"/><use href="#bulb" x="-70" y="-60"/><use href="#bulb" x="-70" y="-25"/>
+      <use href="#bulb" x="70" y="-130"/><use href="#bulb" x="70" y="-95"/><use href="#bulb" x="70" y="-60"/><use href="#bulb" x="70" y="-25"/>
+      <!-- counter -->
+      <rect x="-90" y="26" width="180" height="14" rx="3" fill="url(#gold)"/>
+      <rect x="-86" y="40" width="172" height="40" fill="#2a1a12"/>
+      <rect x="-60" y="12" width="10" height="16" rx="2" fill="#e0a526"/><rect x="-46" y="8" width="8" height="20" rx="2" fill="#c0303f"/><rect x="40" y="14" width="14" height="14" rx="3" fill="#ddd"/>
+      <!-- chair -->
+      <g transform="translate(0 110)">
+        <rect x="-6" y="70" width="12" height="40" fill="url(#chrome)"/>
+        <ellipse cx="0" cy="112" rx="44" ry="9" fill="url(#chrome)"/>
+        <rect x="-52" y="36" width="104" height="40" rx="14" fill="url(#leather)"/>
+        <rect x="-44" y="-56" width="88" height="100" rx="22" fill="url(#leather)"/>
+        <rect x="-20" y="-80" width="40" height="22" rx="10" fill="url(#leather)"/>
+        <rect x="-64" y="18" width="20" height="12" rx="6" fill="url(#chrome)"/><rect x="44" y="18" width="20" height="12" rx="6" fill="url(#chrome)"/>
+        <path d="M-30 -40 Q0 -48 30 -40" stroke="#c84d5a" stroke-width="3" fill="none" opacity=".6"/>
+        <path d="M-30 -10 Q0 -18 30 -10" stroke="#c84d5a" stroke-width="3" fill="none" opacity=".6"/>
+      </g>
+    </g>
   </defs>
-  <rect width="900" height="420" fill="url(#sky)"/>
-  <!-- building -->
-  <rect x="70" y="40" width="760" height="380" fill="#1c2036"/>
-  <rect x="70" y="40" width="760" height="12" fill="url(#gold)"/>
-  <!-- signboard -->
-  <rect x="160" y="62" width="580" height="92" rx="10" fill="#7a1f2b" stroke="url(#gold)" stroke-width="5"/>
-  <text x="450" y="114" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="54" font-weight="700" fill="url(#gold)" letter-spacing="3">ROYAL SALOON</text>
-  <text x="450" y="142" text-anchor="middle" font-family="Georgia,serif" font-size="17" fill="#f3d488" letter-spacing="6">HAIR · BEARD · GROOMING</text>
-  <!-- crown -->
-  <path d="M420 58 L430 34 L442 50 L450 28 L458 50 L470 34 L480 58Z" fill="url(#gold)"/>
-  <!-- windows with warm light -->
-  <rect x="120" y="180" width="270" height="200" rx="6" fill="url(#glass)" stroke="#e0a526" stroke-width="4"/>
-  <rect x="510" y="180" width="270" height="200" rx="6" fill="url(#glass)" stroke="#e0a526" stroke-width="4"/>
-  <!-- door -->
-  <rect x="405" y="190" width="90" height="190" rx="4" fill="#5c1a27" stroke="#e0a526" stroke-width="4"/>
-  <circle cx="480" cy="290" r="5" fill="#f3d488"/>
-  <text x="450" y="226" text-anchor="middle" font-family="Georgia,serif" font-size="14" fill="#f3d488">OPEN</text>
-  <!-- barber chairs in windows -->
-  <g fill="#7a1f2b">
-    <g transform="translate(170 260)"><rect x="0" y="0" width="70" height="60" rx="10"/><rect x="8" y="-50" width="54" height="56" rx="12"/><rect x="30" y="60" width="10" height="40" fill="#333"/><rect x="10" y="98" width="50" height="8" rx="4" fill="#333"/></g>
-    <g transform="translate(560 260)"><rect x="0" y="0" width="70" height="60" rx="10"/><rect x="8" y="-50" width="54" height="56" rx="12"/><rect x="30" y="60" width="10" height="40" fill="#333"/><rect x="10" y="98" width="50" height="8" rx="4" fill="#333"/></g>
-  </g>
-  <!-- mirrors -->
-  <rect x="280" y="200" width="80" height="100" rx="40" fill="#e9f1f7" stroke="#b8861b" stroke-width="4"/>
-  <rect x="670" y="200" width="80" height="100" rx="40" fill="#e9f1f7" stroke="#b8861b" stroke-width="4"/>
-  <!-- scissors decals -->
-  <g stroke="#7a1f2b" stroke-width="5" fill="none" stroke-linecap="round" transform="translate(300 330)"><circle cx="0" cy="20" r="9"/><circle cx="26" cy="20" r="9"/><path d="M6 13 L30 -14 M20 13 L-4 -14"/></g>
-  <!-- barber poles -->
-  <g transform="translate(40 200)"><rect x="-6" y="-12" width="46" height="16" rx="8" fill="url(#gold)"/><g clip-path="url(#pole)"><rect width="34" height="150" fill="#fff"/><g fill="#c0303f"><path d="M-20 10 L60 -20 L60 0 L-20 30Z"/><path d="M-20 50 L60 20 L60 40 L-20 70Z"/><path d="M-20 90 L60 60 L60 80 L-20 110Z"/><path d="M-20 130 L60 100 L60 120 L-20 150Z"/><path d="M-20 170 L60 140 L60 160 L-20 190Z"/></g><g fill="#2c3e64"><path d="M-20 30 L60 0 L60 8 L-20 38Z"/><path d="M-20 70 L60 40 L60 48 L-20 78Z"/><path d="M-20 110 L60 80 L60 88 L-20 118Z"/></g></g><rect x="-6" y="146" width="46" height="16" rx="8" fill="url(#gold)"/></g>
-  <g transform="translate(826 200)"><rect x="-6" y="-12" width="46" height="16" rx="8" fill="url(#gold)"/><g clip-path="url(#pole)"><rect width="34" height="150" fill="#fff"/><g fill="#c0303f"><path d="M-20 10 L60 -20 L60 0 L-20 30Z"/><path d="M-20 50 L60 20 L60 40 L-20 70Z"/><path d="M-20 90 L60 60 L60 80 L-20 110Z"/><path d="M-20 130 L60 100 L60 120 L-20 150Z"/><path d="M-20 170 L60 140 L60 160 L-20 190Z"/></g><g fill="#2c3e64"><path d="M-20 30 L60 0 L60 8 L-20 38Z"/><path d="M-20 70 L60 40 L60 48 L-20 78Z"/><path d="M-20 110 L60 80 L60 88 L-20 118Z"/></g></g><rect x="-6" y="146" width="46" height="16" rx="8" fill="url(#gold)"/></g>
-  <!-- footpath -->
-  <rect x="0" y="380" width="900" height="40" fill="#3a3a44"/>
-  <rect x="0" y="380" width="900" height="5" fill="#e0a526" opacity=".6"/>
-  <text x="450" y="408" text-anchor="middle" font-family="Georgia,serif" font-size="15" fill="#f3d488" letter-spacing="2">Madiwala · near Sandhya Theatre</text>
+  <rect width="900" height="420" fill="url(#wall)"/>
+  <rect width="900" height="300" fill="url(#panel)"/>
+  <!-- ceiling lights -->
+  <g fill="#f6dc96"><rect x="140" y="0" width="2" height="28"/><rect x="450" y="0" width="2" height="22"/><rect x="760" y="0" width="2" height="28"/></g>
+  <g><circle cx="141" cy="34" r="9" fill="#ffe9b0"/><circle cx="141" cy="40" r="70" fill="url(#glow)"/><circle cx="761" cy="34" r="9" fill="#ffe9b0"/><circle cx="761" cy="40" r="70" fill="url(#glow)"/></g>
+  <!-- sign -->
+  <rect x="285" y="16" width="330" height="70" rx="12" fill="#0e1120" stroke="url(#gold)" stroke-width="3"/>
+  <text x="450" y="60" text-anchor="middle" font-family="'Brush Script MT','Segoe Script',cursive" font-size="44" fill="url(#gold)">Royal Saloon</text>
+  <text x="450" y="78" text-anchor="middle" font-family="Georgia,serif" font-size="11" fill="#f6dc96" letter-spacing="5">MEN'S GROOMING · EST. 2026</text>
+  <path d="M432 14 L437 3 L444 10 L450 0 L456 10 L463 3 L468 14Z" fill="url(#gold)"/>
+  <!-- floor -->
+  <rect y="300" width="900" height="120" fill="url(#floor)"/>
+  <g stroke="#2a170c" stroke-width="2" opacity=".5"><path d="M0 330 H900 M0 365 H900 M0 400 H900"/><path d="M120 300 L80 420 M300 300 L280 420 M480 300 L480 420 M660 300 L680 420 M840 300 L880 420"/></g>
+  <rect y="298" width="900" height="4" fill="url(#gold)" opacity=".7"/>
+  <!-- stations -->
+  <use href="#station" x="190" y="258"/>
+  <use href="#station" x="450" y="258"/>
+  <use href="#station" x="710" y="258"/>
+  <!-- barber pole and plant -->
+  <g transform="translate(30 150)"><rect x="-4" y="-10" width="34" height="12" rx="6" fill="url(#gold)"/><clipPath id="pc"><rect width="26" height="120" rx="13"/></clipPath><g clip-path="url(#pc)"><rect width="26" height="120" fill="#fff"/><g fill="#c0303f"><path d="M-20 10 L50 -16 L50 0 L-20 26Z"/><path d="M-20 46 L50 20 L50 36 L-20 62Z"/><path d="M-20 82 L50 56 L50 72 L-20 98Z"/><path d="M-20 118 L50 92 L50 108 L-20 134Z"/></g><g fill="#2c3e64"><path d="M-20 26 L50 0 L50 6 L-20 32Z"/><path d="M-20 62 L50 36 L50 42 L-20 68Z"/><path d="M-20 98 L50 72 L50 78 L-20 104Z"/></g></g><rect x="-4" y="118" width="34" height="12" rx="6" fill="url(#gold)"/></g>
+  <g transform="translate(862 300)"><rect x="-16" y="-40" width="32" height="40" rx="4" fill="#a8761a"/><path d="M0 -40 Q-30 -90 -10 -120 M0 -40 Q20 -100 5 -135 M0 -40 Q35 -80 28 -110 M0 -40 Q-25 -70 -32 -95" stroke="#3f7a4a" stroke-width="7" fill="none" stroke-linecap="round"/></g>
 </svg>
