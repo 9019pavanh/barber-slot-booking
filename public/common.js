@@ -1,6 +1,6 @@
 // Shared by the customer page (index.html) and the shop page (shop.html).
 import { initializeApp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-app.js";
-import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
+import { getAuth, GoogleAuthProvider, signInWithPopup, signInWithRedirect, getRedirectResult, onAuthStateChanged, signOut, signInAnonymously } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-auth.js";
 import { getFirestore } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 import { CONFIG } from "/config.js";
 
@@ -17,6 +17,8 @@ export async function login(){
 }
 getRedirectResult(auth).catch(() => {});
 export const logout = () => signOut(auth);
+// Customers book with just name and phone: a silent guest login keeps their bookings on this phone.
+export const guest = () => signInAnonymously(auth);
 export const onUser = fn => onAuthStateChanged(auth, fn);
 
 // Default services. The owner can change names, minutes and prices.

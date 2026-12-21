@@ -12,7 +12,7 @@
 <link rel="apple-touch-icon" href="/icons/icon-192.png">
 </head>
 <body>
-<header><span class="logo">✂ Barber Slot</span><span class="sp"></span><button id="install" class="hide">📲 Install</button><button id="mine" class="hide">My bookings</button><button id="who">Sign in</button></header>
+<header><span class="logo">✂ Barber Slot</span><span class="sp"></span><button id="install" class="hide">📲 Install</button><button id="mine" class="hide">My bookings</button></header>
 <main>
   <div id="pick" class="hide">
     <div class="hero"><img src="/icons/icon-192.png" alt=""><div><h1>Book your barber.<br>Skip the waiting.</h1><p>See who's free, pick a barber who speaks your language, and get a fixed time.</p></div></div>
@@ -42,8 +42,8 @@
 
     <h2><span class="step">4</span>Your details</h2>
     <div class="card">
-      <div id="needlogin"><p>Sign in with Google to book, so you can see and change your booking later.</p><button class="btn" id="login2">Sign in with Google</button></div>
-      <div id="details" class="hide">
+      
+      <div id="details">
         <div class="me"><span id="cav"></span><div><b>Your photo (optional)</b><br><span class="mut">Helps the barber know you when you walk in.</span><br><label class="link" style="cursor:pointer;color:var(--acc);text-decoration:underline">Add / change photo<input type="file" accept="image/*" id="cphoto" hidden></label></div></div>
         <label class="f">Your name</label><input id="cname" maxlength="40" placeholder="Name">
         <label class="f">WhatsApp number</label><input id="cphone" inputmode="tel" maxlength="15" placeholder="10-digit mobile number">
@@ -59,7 +59,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="module">
-import { db, auth, $, esc, login, logout, onUser, shrinkPhoto, DEFAULT_SERVICES, LANGS, nice, today, addDays, hm, toMin, works, daySlots, freeStarts, advanceFor, upiLinks, waLink, stars, avatar, toast, S, dow, DAYS } from "/common.js";
+import { db, auth, $, esc, guest, onUser, shrinkPhoto, DEFAULT_SERVICES, LANGS, nice, today, addDays, hm, toMin, works, daySlots, freeStarts, advanceFor, upiLinks, waLink, stars, avatar, toast, S, dow, DAYS } from "/common.js";
 import { collection, doc, getDoc, getDocs, onSnapshot, query, where, writeBatch, updateDoc, setDoc, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 const shopId = new URLSearchParams(location.search).get("s");
@@ -70,10 +70,9 @@ function drawMe(){ $("cav").innerHTML = avatar({ name: $("cname").value || user?
 $("cphoto").onchange = async e => { const f = e.target.files[0]; if (!f || !user) return; try { myPhoto = await shrinkPhoto(f, 200); drawMe(); await setDoc(doc(db, "users", user.uid), { photo: myPhoto }, { merge: true }); toast("Photo saved"); } catch (err) { toast("Could not use that photo"); } };   // busy[barberId] = [{start, mins}] for the chosen date
 
 onUser(async u => {
+  if (!u) { guest().catch(e => toast("Could not connect: " + e.code)); }
   user = u;
-  $("who").textContent = u ? "Sign out" : "Sign in";
   $("mine").classList.toggle("hide", !u || !shopId);
-  $("needlogin").classList.toggle("hide", !!u); $("details").classList.toggle("hide", !u);
   if (u) {
     const me = (await getDoc(doc(db, "users", u.uid))).data() || {};
     if (!$("cname").value) $("cname").value = me.name || u.displayName || "";
@@ -83,8 +82,6 @@ onUser(async u => {
   }
   update();
 });
-$("who").onclick = () => user ? logout() : login().catch(e => toast("Sign-in failed: " + e.code));
-$("login2").onclick = () => login().catch(e => toast("Sign-in failed: " + e.code));
 $("mine").onclick = () => showMine(true);
 
 // ---------- Shop list (no ?s= in the link) ----------
@@ -195,13 +192,13 @@ function update(){
   }
   $("sumtxt").innerHTML = txt;
   $("go").disabled = !ok;
-  $("go").textContent = user ? "Book" : "Sign in to book";
+  $("go").textContent = "Book";
   const cr = credits()[0];
   $("creditbox").innerHTML = cr ? `<p class="tag ok" style="display:block;margin-top:10px">You have ₹${cr.advance} credit from a cancelled booking. It will be used for this one.</p>` : "";
 }
 
 $("go").onclick = async () => {
-  if (!user) return login().catch(e => toast("Sign-in failed: " + e.code));
+  if (!user) return toast("Connecting… please try again in a moment");
   const name = $("cname").value.trim(), phone = $("cphone").value.replace(/\D/g, "").slice(-10);
   if (!name) return toast("Please type your name"); if (phone.length !== 10) return toast("Please type your 10-digit WhatsApp number");
   const b = bar(pickState.b1), need = needMins();
