@@ -1,0 +1,42 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 900 420">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#2a2f52"/><stop offset="1" stop-color="#5c1a27"/></linearGradient>
+    <linearGradient id="gold" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#b8861b"/><stop offset=".5" stop-color="#f3d488"/><stop offset="1" stop-color="#b8861b"/></linearGradient>
+    <linearGradient id="glass" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#fff3d6"/><stop offset="1" stop-color="#f0c879"/></linearGradient>
+    <clipPath id="pole"><rect x="0" y="0" width="34" height="150" rx="17"/></clipPath>
+  </defs>
+  <rect width="900" height="420" fill="url(#sky)"/>
+  <!-- building -->
+  <rect x="70" y="40" width="760" height="380" fill="#1c2036"/>
+  <rect x="70" y="40" width="760" height="12" fill="url(#gold)"/>
+  <!-- signboard -->
+  <rect x="160" y="62" width="580" height="92" rx="10" fill="#7a1f2b" stroke="url(#gold)" stroke-width="5"/>
+  <text x="450" y="114" text-anchor="middle" font-family="Georgia,'Times New Roman',serif" font-size="54" font-weight="700" fill="url(#gold)" letter-spacing="3">ROYAL SALOON</text>
+  <text x="450" y="142" text-anchor="middle" font-family="Georgia,serif" font-size="17" fill="#f3d488" letter-spacing="6">HAIR · BEARD · GROOMING</text>
+  <!-- crown -->
+  <path d="M420 58 L430 34 L442 50 L450 28 L458 50 L470 34 L480 58Z" fill="url(#gold)"/>
+  <!-- windows with warm light -->
+  <rect x="120" y="180" width="270" height="200" rx="6" fill="url(#glass)" stroke="#e0a526" stroke-width="4"/>
+  <rect x="510" y="180" width="270" height="200" rx="6" fill="url(#glass)" stroke="#e0a526" stroke-width="4"/>
+  <!-- door -->
+  <rect x="405" y="190" width="90" height="190" rx="4" fill="#5c1a27" stroke="#e0a526" stroke-width="4"/>
+  <circle cx="480" cy="290" r="5" fill="#f3d488"/>
+  <text x="450" y="226" text-anchor="middle" font-family="Georgia,serif" font-size="14" fill="#f3d488">OPEN</text>
+  <!-- barber chairs in windows -->
+  <g fill="#7a1f2b">
+    <g transform="translate(170 260)"><rect x="0" y="0" width="70" height="60" rx="10"/><rect x="8" y="-50" width="54" height="56" rx="12"/><rect x="30" y="60" width="10" height="40" fill="#333"/><rect x="10" y="98" width="50" height="8" rx="4" fill="#333"/></g>
+    <g transform="translate(560 260)"><rect x="0" y="0" width="70" height="60" rx="10"/><rect x="8" y="-50" width="54" height="56" rx="12"/><rect x="30" y="60" width="10" height="40" fill="#333"/><rect x="10" y="98" width="50" height="8" rx="4" fill="#333"/></g>
+  </g>
+  <!-- mirrors -->
+  <rect x="280" y="200" width="80" height="100" rx="40" fill="#e9f1f7" stroke="#b8861b" stroke-width="4"/>
+  <rect x="670" y="200" width="80" height="100" rx="40" fill="#e9f1f7" stroke="#b8861b" stroke-width="4"/>
+  <!-- scissors decals -->
+  <g stroke="#7a1f2b" stroke-width="5" fill="none" stroke-linecap="round" transform="translate(300 330)"><circle cx="0" cy="20" r="9"/><circle cx="26" cy="20" r="9"/><path d="M6 13 L30 -14 M20 13 L-4 -14"/></g>
+  <!-- barber poles -->
+  <g transform="translate(40 200)"><rect x="-6" y="-12" width="46" height="16" rx="8" fill="url(#gold)"/><g clip-path="url(#pole)"><rect width="34" height="150" fill="#fff"/><g fill="#c0303f"><path d="M-20 10 L60 -20 L60 0 L-20 30Z"/><path d="M-20 50 L60 20 L60 40 L-20 70Z"/><path d="M-20 90 L60 60 L60 80 L-20 110Z"/><path d="M-20 130 L60 100 L60 120 L-20 150Z"/><path d="M-20 170 L60 140 L60 160 L-20 190Z"/></g><g fill="#2c3e64"><path d="M-20 30 L60 0 L60 8 L-20 38Z"/><path d="M-20 70 L60 40 L60 48 L-20 78Z"/><path d="M-20 110 L60 80 L60 88 L-20 118Z"/></g></g><rect x="-6" y="146" width="46" height="16" rx="8" fill="url(#gold)"/></g>
+  <g transform="translate(826 200)"><rect x="-6" y="-12" width="46" height="16" rx="8" fill="url(#gold)"/><g clip-path="url(#pole)"><rect width="34" height="150" fill="#fff"/><g fill="#c0303f"><path d="M-20 10 L60 -20 L60 0 L-20 30Z"/><path d="M-20 50 L60 20 L60 40 L-20 70Z"/><path d="M-20 90 L60 60 L60 80 L-20 110Z"/><path d="M-20 130 L60 100 L60 120 L-20 150Z"/><path d="M-20 170 L60 140 L60 160 L-20 190Z"/></g><g fill="#2c3e64"><path d="M-20 30 L60 0 L60 8 L-20 38Z"/><path d="M-20 70 L60 40 L60 48 L-20 78Z"/><path d="M-20 110 L60 80 L60 88 L-20 118Z"/></g></g><rect x="-6" y="146" width="46" height="16" rx="8" fill="url(#gold)"/></g>
+  <!-- footpath -->
+  <rect x="0" y="380" width="900" height="40" fill="#3a3a44"/>
+  <rect x="0" y="380" width="900" height="5" fill="#e0a526" opacity=".6"/>
+  <text x="450" y="408" text-anchor="middle" font-family="Georgia,serif" font-size="15" fill="#f3d488" letter-spacing="2">Madiwala · near Sandhya Theatre</text>
+</svg>

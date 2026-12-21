@@ -97,3 +97,4 @@ button.btn.alt{box-shadow:none}
 .sum{box-shadow:0 -6px 18px rgba(22,26,46,.08)}
 .how3 b{color:#7a1f2b}
 .tabs button.on{color:#7a1f2b;border-color:#e0a526}
+.cover,.shopc .cv{height:auto;aspect-ratio:900/420;max-height:360px}
