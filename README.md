@@ -28,7 +28,7 @@ Open the link in Chrome on Android and tap **Install** (or menu ⋮ → *Add to 
 On iPhone, open it in Safari, tap **Share → Add to Home Screen**.
 
 ## Tech
-Plain HTML, CSS and JavaScript (no build step), Firebase Hosting, Firestore (asia-south1) and Google sign-in.
+Plain HTML, CSS and JavaScript (no build step), Firebase Hosting, Firestore (asia-south1). Customers book with just their name and phone number (no sign-in); only the shop owner signs in with Google.
 
 ```
 public/
