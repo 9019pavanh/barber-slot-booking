@@ -1,0 +1,400 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Barber Slot: shop</title>
+<meta name="theme-color" content="#7a1f2b">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&display=swap">
+<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+</head>
+<body>
+<header><span class="logo">✂ Barber Slot · Shop</span><span class="sp"></span><button id="install" class="hide">📲 Install</button><button id="who">Sign in</button></header>
+<nav class="tabs hide" id="tabs">
+  <button data-tab="today" class="on">Bookings</button><button data-tab="barbers">Barbers</button><button data-tab="due">Due for haircut</button><button data-tab="settings">Settings</button><button data-tab="share">Share link</button>
+</nav>
+<main>
+  <div id="signin" class="hide">
+    <div class="hero"><img src="/icons/icon-192.png" alt=""><div><h1>Your shop, fully booked.</h1><p>Customers book a barber and a time from their phone and pay a small amount to hold it. Fewer no-shows, no crowd waiting.</p></div></div>
+    <div class="how3"><div><b>✂</b>Add barbers<br><span class="mut">photo, languages, days</span></div><div><b>📅</b>See bookings<br><span class="mut">who's next, who's late</span></div><div><b>₹</b>Get paid to UPI<br><span class="mut">booking amount first</span></div></div>
+    <div class="card" style="text-align:center"><p>Sign in with Google to set up your shop. It takes 2 minutes.</p><button class="btn" id="login">Sign in with Google</button></div></div>
+  <div id="setup" class="hide"></div>
+
+  <section id="t-today" class="hide">
+    <div class="row"><input type="date" id="bdate" style="width:auto"><button class="btn alt sm" id="prev">‹</button><button class="btn alt sm" id="next">›</button><span class="grow"></span><button class="btn sm" id="walkin">+ Walk-in / phone booking</button></div>
+    <div id="stats" class="mut" style="margin:8px 0"></div>
+    <div id="remind1h"></div>
+    <div class="board" id="board"></div>
+  </section>
+
+  <section id="t-barbers" class="hide">
+    <div class="row"><h2 class="grow">Barbers</h2><button class="btn sm" id="addb">+ Add barber</button></div>
+    <p class="mut">Set each barber's working days once. When someone is on leave, tap "Off on a day"; the customers already booked with them are listed so you can message them.</p>
+    <div id="blist"></div>
+  </section>
+
+  <section id="t-due" class="hide">
+    <h2>Customers due for a haircut</h2>
+    <p class="mut" id="duehelp"></p>
+    <div id="duelist" class="list card"></div>
+  </section>
+
+  <section id="t-settings" class="hide"><div id="sform"></div></section>
+  <section id="t-share" class="hide"><div id="sharebox"></div></section>
+</main>
+
+<dialog id="dlg"><div id="dlgbody"></div></dialog>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script type="module">
+import { db, $, esc, login, logout, onUser, shrinkCover, DEFAULT_SERVICES, LANGS, DAYS, nice, today, addDays, hm, toMin, works, daySlots, freeStarts, waLink, stars, avatar, toast, shrinkPhoto, S, SHOP_DEFAULTS, advanceFor } from "/common.js";
+import { collection, doc, getDocs, onSnapshot, query, where, addDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+let user = null, shopId = null, shop = null, barbers = [], ratings = {}, day = today(), bookings = [], unsubs = [], dayUnsub = null;
+const STATUS = { booked: "Booked", arrived: "In the chair", done: "Done", noshow: "Did not come", cancelled: "Cancelled" };
+
+onUser(async u => {
+  user = u; $("who").textContent = u ? "Sign out" : "Sign in";
+  unsubs.forEach(f => f()); unsubs = []; dayUnsub?.();
+  ["signin", "setup", "tabs"].forEach(id => $(id).classList.add("hide")); document.querySelectorAll("section").forEach(s => s.classList.add("hide"));
+  if (!u) { $("signin").classList.remove("hide"); return; }
+  const qs = await getDocs(query(collection(db, "shops"), where("owner", "==", u.uid)));
+  if (qs.empty) return showSetup();
+  shopId = qs.docs[0].id; start();
+});
+$("who").onclick = () => user ? logout() : login().catch(e => toast("Sign-in failed: " + e.code));
+$("login").onclick = () => login().catch(e => toast("Sign-in failed: " + e.code));
+
+function showSetup(){
+  $("setup").classList.remove("hide");
+  $("setup").innerHTML = `<div class="card"><h2 style="margin-top:0">Set up your shop</h2>
+    <label class="f">Shop name</label><input id="n-name" maxlength="60" placeholder="e.g. Royal Hair Salon">
+    <label class="f">Area</label><input id="n-area" maxlength="60" placeholder="e.g. Madiwala, near Sandhya Theatre">
+    <label class="f">Shop WhatsApp number</label><input id="n-phone" inputmode="tel" maxlength="15" placeholder="10-digit number">
+    <label class="f">UPI ID for booking payments</label><input id="n-upi" maxlength="60" placeholder="e.g. shopname@ybl">
+    <p class="mut">You can change everything later in Settings: hours, lunch and tea breaks, prices, peak time.</p>
+    <button class="btn" id="n-go">Create my shop</button></div>`;
+  $("n-go").onclick = async () => {
+    const name = $("n-name").value.trim(); if (!name) return toast("Type the shop name");
+    try {
+      const ref = await addDoc(collection(db, "shops"), { ...SHOP_DEFAULTS, owner: user.uid, name, area: $("n-area").value.trim(), phone: $("n-phone").value.replace(/\D/g, "").slice(-10), upi: $("n-upi").value.trim(), services: DEFAULT_SERVICES, created: serverTimestamp() });
+      shopId = ref.id; $("setup").classList.add("hide"); start(); tab("barbers"); toast("Shop created. Now add your barbers.");
+    } catch (e) { toast("Could not create the shop: " + e.code); }
+  };
+}
+
+function start(){
+  $("tabs").classList.remove("hide");
+  unsubs.push(onSnapshot(doc(db, "shops", shopId), s => { shop = S(s.data()); drawSettings(); drawShare(); drawBoard(); drawDue(); }));
+  unsubs.push(onSnapshot(collection(db, "shops", shopId, "barbers"), qs => { barbers = []; qs.forEach(d => barbers.push({ id: d.id, ...d.data() })); barbers.sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name)); drawBarbers(); drawBoard(); }));
+  unsubs.push(onSnapshot(collection(db, "shops", shopId, "reviews"), qs => { ratings = {}; qs.forEach(d => { const r = d.data(); const x = ratings[r.barber] ||= { sum: 0, n: 0 }; x.sum += r.stars; x.n++; }); drawBarbers(); }));
+  watchDay(); tab(location.hash.slice(1) || "today");
+}
+document.querySelectorAll("#tabs button").forEach(b => b.onclick = () => tab(b.dataset.tab));
+function tab(t){
+  if (!$("t-" + t)) t = "today";
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
+  document.querySelectorAll("section").forEach(s => s.classList.toggle("hide", s.id !== "t-" + t));
+  history.replaceState(null, "", "#" + t); if (t === "due") loadDue();
+}
+
+// ---------------- Bookings board ----------------
+$("bdate").value = day;
+$("bdate").onchange = () => { day = $("bdate").value || today(); watchDay(); };
+$("prev").onclick = () => { day = addDays(day, -1); $("bdate").value = day; watchDay(); };
+$("next").onclick = () => { day = addDays(day, 1); $("bdate").value = day; watchDay(); };
+function watchDay(){
+  dayUnsub?.();
+  dayUnsub = onSnapshot(query(collection(db, "shops", shopId, "bookings"), where("date", "==", day)), qs => {
+    bookings = []; qs.forEach(d => bookings.push({ id: d.id, ...d.data() })); bookings.sort((a, b) => a.start - b.start); drawBoard();
+  }, e => console.error(e));
+}
+const live = b => b.status !== "cancelled";
+const busyFor = (bid, except) => bookings.filter(x => live(x) && x.barber === bid && x.id !== except && x.status !== "noshow").map(x => ({ start: x.start, mins: x.mins }));
+const bar = id => barbers.find(b => b.id === id);
+
+// Minutes free after this booking's planned end, before the barber's next booking or break.
+function freeAfter(bk){
+  const b = bar(bk.barber); const end = bk.start + bk.mins;
+  const nextB = bookings.filter(x => live(x) && x.status !== "noshow" && x.barber === bk.barber && x.start >= end && x.id !== bk.id).map(x => x.start);
+  const brk = ((b?.breaks?.length ? b.breaks : shop.breaks) || []).map(x => toMin(x.from)).filter(t => t >= end);
+  const limit = Math.min(toMin(shop.close), ...nextB, ...brk);
+  return Math.max(0, limit - end - (+shop.buffer || 0));
+}
+
+function drawBoard(){
+  if (!shop) return;
+  const lv = bookings.filter(live);
+  const money = lv.filter(b => b.paid).reduce((a, b) => a + (+b.advance || 0), 0);
+  $("stats").innerHTML = `${nice(day)} · ${lv.length} bookings · ${lv.filter(b => b.status === "done").length} done · booking amounts received ₹${money}` +
+    (lv.some(b => b.utr && !b.paid) ? ` · <span class="tag warn">${lv.filter(b => b.utr && !b.paid).length} payment(s) to check</span>` : "");
+  drawReminders();
+  const working = barbers.filter(b => works(b, day) || bookings.some(x => x.barber === b.id && live(x)));
+  if (!barbers.length) { $("board").innerHTML = `<div class="card">Add your barbers first, in the Barbers tab.</div>`; return; }
+  $("board").innerHTML = working.map(b => {
+    const mine = bookings.filter(x => x.barber === b.id);
+    const off = !works(b, day);
+    return `<div class="card"><div class="row">${avatar(b)}<div class="grow"><b>${esc(b.name)}</b><br><span class="mut">${off ? "<span class='tag bad'>Off today</span>" : `${freeStarts(shop, b, busyFor(b.id), day, 30).length} free half-hour starts left`}</span></div></div>
+      ${mine.length ? mine.map(card).join("") : `<p class="mut">No bookings.</p>`}</div>`;
+  }).join("") || `<div class="card">Nobody is working on this day.</div>`;
+}
+// Customers whose time is about 1 hour away (between 30 and 90 minutes from now), not yet reminded.
+function drawReminders(){
+  const now = Date.now();
+  const due = bookings.filter(b => b.status === "booked" && !b.reminded && b.phone && b.startAt?.toMillis && b.startAt.toMillis() - now > 30 * 60000 && b.startAt.toMillis() - now <= 90 * 60000);
+  $("remind1h").innerHTML = due.length ? `<div class="card" style="background:#fbf3e0;border-color:#f0d9a6"><b>⏰ Send 1-hour reminders (${due.length})</b>${due.map(b => `<div class="row" style="margin:6px 0"><span class="grow">${hm(b.start)} · ${esc(b.name)} with ${esc(b.barberName)}</span>
+    <a class="btn sm" style="text-decoration:none" target="_blank" data-rem="${b.id}" href="${waLink(b.phone, `Hi ${b.name}, reminder from ${shop.name}: your ${b.services.join(" + ")} with ${b.barberName} is today at ${hm(b.start)}. Please come 5 minutes early.${shop.address ? " Address: " + shop.address + "." : ""} See you soon!`)}">WhatsApp reminder</a></div>`).join("")}</div>` : "";
+}
+$("remind1h").onclick = e => { const id = e.target.dataset.rem; if (id) updateDoc(doc(db, "shops", shopId, "bookings", id), { reminded: true }).catch(() => {}); };
+setInterval(() => { if (shop && day === today()) drawReminders(); }, 60000);
+function card(bk){
+  const late = bk.status === "booked" && day === today() && (Date.now() - bk.startAt?.toMillis?.()) / 60000;
+  const fa = bk.status === "arrived" ? freeAfter(bk) : null;
+  const fits = fa != null ? (shop.services || DEFAULT_SERVICES).filter(v => +v.mins <= fa && !bk.services.includes(v.name)) : [];
+  return `<div class="bk ${bk.status}">
+    <div class="row">${avatar({ name: bk.name, photo: bk.photo }, false)}<b class="grow">${hm(bk.start)} – ${hm(bk.start + bk.mins)} · ${esc(bk.name)}</b><span class="tag ${bk.status === "booked" ? "ok" : bk.status === "arrived" ? "warn" : bk.status === "done" ? "" : "bad"}">${STATUS[bk.status] || bk.status}</span></div>
+    <div>${esc(bk.services.join(" + "))} · ₹${bk.total}${bk.backupName ? ` · <span class="mut">backup: ${esc(bk.backupName)}</span>` : ""}${bk.byShop ? ` <span class="tag">walk-in/phone</span>` : ""}</div>
+    <div class="mut">📞 ${esc(bk.phone)} · Booking amount ₹${bk.advance} ${bk.paid ? "<span class='tag ok'>received</span>" : bk.utr ? `<span class="tag warn">customer says paid, UTR ${esc(bk.utr)}</span>` : bk.advance ? "<span class='tag bad'>not paid</span>" : ""}${bk.creditFrom ? " <span class='tag'>paid with credit</span>" : ""}${bk.credit ? " <span class='tag ok'>credit kept</span>" : ""}</div>
+    ${late > (shop.graceMins || 15) ? `<div class="tag bad">${Math.round(late)} min late (grace ${shop.graceMins} min)</div>` : ""}
+    ${fa != null ? `<div class="mut" style="margin-top:6px">⏱ Free time after this: <b>${fa} min</b>. ${fits.length ? "Extras that fit: " + fits.map(v => `<button class="btn alt sm" data-add="${bk.id}" data-svc="${esc(v.id)}">+ ${esc(v.name)} (${v.mins} min, ₹${v.price})</button>`).join(" ") : "<span class='tag warn'>No time for extras: next customer is waiting. Offer them for the next visit.</span>"}</div>` : ""}
+    <div class="acts">
+      ${!bk.paid && bk.advance && live(bk) ? `<button class="btn sm" data-a="paid" data-id="${bk.id}">✓ Booking amount received</button>` : ""}
+      ${bk.status === "booked" ? `<button class="btn sm" data-a="arrived" data-id="${bk.id}">Arrived</button><button class="btn alt sm" data-a="noshow" data-id="${bk.id}">Did not come</button>` : ""}
+      ${bk.status === "arrived" ? `<button class="btn sm" data-a="done" data-id="${bk.id}">Done</button><button class="btn alt sm" data-a="late" data-id="${bk.id}">Running late…</button>` : ""}
+      ${bk.status === "booked" ? `<button class="btn alt sm" data-a="move" data-id="${bk.id}">Move to another barber</button><button class="btn alt sm" data-a="cancel" data-id="${bk.id}">Cancel</button>` : ""}
+      <a class="btn alt sm" style="text-decoration:none" href="${waLink(bk.phone, `Hi ${bk.name}, this is ${shop.name}. `)}">WhatsApp</a>
+    </div></div>`;
+}
+$("board").onclick = async e => {
+  const t = e.target.closest("button"); if (!t) return;
+  if (t.dataset.add) return addExtra(t.dataset.add, t.dataset.svc);
+  const bk = bookings.find(x => x.id === t.dataset.id); if (!bk) return;
+  const ref = doc(db, "shops", shopId, "bookings", bk.id), slot = doc(db, "shops", shopId, "slots", bk.id);
+  try {
+    if (t.dataset.a === "paid") await updateDoc(ref, { paid: true });
+    if (t.dataset.a === "arrived") await updateDoc(ref, { status: "arrived" });
+    if (t.dataset.a === "done") await updateDoc(ref, { status: "done", doneAt: serverTimestamp() });
+    if (t.dataset.a === "noshow" && confirm(`Mark ${bk.name} as not come? The booking amount is kept and the time becomes free.`)) { const w = writeBatch(db); w.update(ref, { status: "noshow" }); w.delete(slot); await w.commit(); }
+    if (t.dataset.a === "cancel") {
+      const credit = bk.paid && confirm("Keep their booking amount as credit for next time? (OK = keep as credit, Cancel = no credit)");
+      if (!confirm(`Cancel ${bk.name}'s booking at ${hm(bk.start)}?`)) return;
+      const w = writeBatch(db); w.update(ref, { status: "cancelled", credit: !!credit, cancelledAt: serverTimestamp() }); w.delete(slot); await w.commit();
+      open(waLink(bk.phone, `Hi ${bk.name}, sorry, your ${hm(bk.start)} booking on ${nice(bk.date)} at ${shop.name} is cancelled.${credit ? ` Your ₹${bk.advance} is kept as credit for your next booking.` : ""} Book again: ${location.origin}/?s=${shopId}`), "_blank");
+    }
+    if (t.dataset.a === "move") moveDialog(bk);
+    if (t.dataset.a === "late") lateDialog(bk);
+  } catch (err) { toast("Could not save: " + err.code); }
+};
+
+async function addExtra(id, svcId){
+  const bk = bookings.find(x => x.id === id), v = (shop.services || DEFAULT_SERVICES).find(x => x.id === svcId);
+  if (!bk || !v || v.mins > freeAfter(bk)) return toast("Not enough time before the next customer");
+  const w = writeBatch(db);
+  w.update(doc(db, "shops", shopId, "bookings", id), { services: [...bk.services, v.name], mins: bk.mins + +v.mins, total: bk.total + +v.price });
+  w.update(doc(db, "shops", shopId, "slots", id), { mins: bk.mins + +v.mins });
+  await w.commit(); toast(`${v.name} added`);
+}
+
+function dialog(html){ $("dlgbody").innerHTML = html; $("dlg").showModal(); }
+$("dlg").onclick = e => { if (e.target.dataset.close != null || e.target === $("dlg")) $("dlg").close(); };
+
+// Move a booking to another barber at the same time (backup first), if they are free.
+function moveDialog(bk){
+  const opts = barbers.filter(b => b.id !== bk.barber && works(b, bk.date)).map(b => ({ b, free: freeStarts(shop, b, busyFor(b.id, bk.id), bk.date, bk.mins).includes(bk.start) }))
+    .sort((x, y) => (y.b.id === bk.backup) - (x.b.id === bk.backup) || y.free - x.free);
+  dialog(`<h3>Move ${esc(bk.name)} (${hm(bk.start)})</h3>${opts.map(o => `<div class="row" style="margin:8px 0">${avatar(o.b)}<span class="grow"><b>${esc(o.b.name)}</b>${o.b.id === bk.backup ? " <span class='tag peak'>customer's backup</span>" : ""}<br><span class="mut">${o.free ? "Free at this time" : "Busy at this time"}</span></span>${o.free ? `<button class="btn sm" data-mv="${o.b.id}">Move</button>` : ""}</div>`).join("") || "<p>No other barber working.</p>"}<button class="btn alt" data-close>Close</button>`);
+  $("dlgbody").onclick = async e => {
+    const id = e.target.dataset.mv; if (!id) return; const nb = bar(id);
+    const w = writeBatch(db); w.update(doc(db, "shops", shopId, "bookings", bk.id), { barber: id, barberName: nb.name, movedFrom: bk.barberName });
+    w.update(doc(db, "shops", shopId, "slots", bk.id), { barber: id }); await w.commit(); $("dlg").close();
+    open(waLink(bk.phone, `Hi ${bk.name}, this is ${shop.name}. ${bk.barberName} is not free at ${hm(bk.start)}, so ${nb.name} will do your ${bk.services.join(" + ")} at the same time. Same booking amount. Reply if you want another time instead.`), "_blank");
+  };
+}
+
+// Current customer is taking longer: tell the next customer, offer the backup barber.
+function lateDialog(bk){
+  const next = bookings.find(x => x.barber === bk.barber && x.status === "booked" && x.start >= bk.start + bk.mins);
+  if (!next) return dialog(`<h3>Running late</h3><p>No more bookings after this one for ${esc(bk.barberName)}. No one to tell.</p><button class="btn alt" data-close>OK</button>`);
+  dialog(`<h3>Running late</h3><p>Next customer: <b>${esc(next.name)}</b> at ${hm(next.start)}.</p><label class="f">How many minutes late?</label>
+    <div class="row">${[10, 15, 20, 30].map(m => `<span class="chip" data-m="${m}">${m} min</span>`).join("")}</div>
+    <p class="mut">Then choose: tell them to wait, or give them to another free barber (their backup first).</p>
+    <div id="lateout"></div><button class="btn alt" data-close>Close</button>`);
+  $("dlgbody").onclick = e => {
+    const m = e.target.dataset.m; if (m) {
+      const others = barbers.filter(b => b.id !== bk.barber && works(b, next.date) && freeStarts(shop, b, busyFor(b.id, next.id), next.date, next.mins).includes(next.start)).sort((a, b) => (b.id === next.backup) - (a.id === next.backup));
+      $("lateout").innerHTML = `<a class="btn" style="display:block;text-align:center;text-decoration:none;margin:8px 0" target="_blank" href="${waLink(next.phone, `Hi ${next.name}, this is ${shop.name}. ${bk.barberName} is running about ${m} minutes late. Sorry! You can wait, or reply 1 for another barber at your time, or 2 to change your time. Your booking amount is safe.`)}">WhatsApp ${esc(next.name)}: "${m} min late"</a>` +
+        (others.length ? others.map(o => `<button class="btn alt sm" data-mv="${o.id}" style="margin:3px">Give to ${esc(o.name)}${o.id === next.backup ? " (their backup)" : ""}</button>`).join("") : `<p class="mut">No other barber is free at ${hm(next.start)}.</p>`);
+    }
+    if (e.target.dataset.mv) { $("dlg").close(); moveDialogDirect(next, e.target.dataset.mv); }
+  };
+}
+async function moveDialogDirect(bk, id){
+  const nb = bar(id); const w = writeBatch(db);
+  w.update(doc(db, "shops", shopId, "bookings", bk.id), { barber: id, barberName: nb.name, movedFrom: bk.barberName });
+  w.update(doc(db, "shops", shopId, "slots", bk.id), { barber: id }); await w.commit();
+  open(waLink(bk.phone, `Hi ${bk.name}, this is ${shop.name}. To avoid a wait, ${nb.name} will do your ${bk.services.join(" + ")} at ${hm(bk.start)}. See you soon!`), "_blank");
+}
+
+// Walk-in or phone booking made by the shop.
+$("walkin").onclick = () => {
+  const svcs = shop.services || DEFAULT_SERVICES;
+  dialog(`<h3>New booking for ${nice(day)}</h3>
+    <label class="f">Customer name</label><input id="w-name" maxlength="40">
+    <label class="f">Phone</label><input id="w-phone" inputmode="tel" maxlength="15">
+    <label class="f">Services</label>${svcs.map(v => `<label class="svc"><input type="checkbox" value="${esc(v.id)}" ${v.id === "hair" ? "checked" : ""}><span class="grow">${esc(v.name)} · ${v.mins} min</span><b>₹${v.price}</b></label>`).join("")}
+    <label class="f">Barber</label><select id="w-bar">${barbers.filter(b => works(b, day)).map(b => `<option value="${b.id}">${esc(b.name)}</option>`).join("")}</select>
+    <label class="f">Time</label><select id="w-time"></select>
+    <label class="svc"><input type="checkbox" id="w-paid"> Booking amount already paid / not needed</label>
+    <div class="row" style="margin-top:10px"><button class="btn grow" id="w-go">Save booking</button><button class="btn alt" data-close>Close</button></div>`);
+  const picked = () => svcs.filter(v => [...$("dlgbody").querySelectorAll(".svc input[value]")].some(i => i.checked && i.value === v.id));
+  const fill = () => { const b = bar($("w-bar").value); const need = picked().reduce((a, v) => a + +v.mins, 0); $("w-time").innerHTML = b && need ? freeStarts(shop, b, busyFor(b.id), day, need).map(t => `<option value="${t}">${hm(t)}</option>`).join("") || "<option value=''>No free time</option>" : ""; };
+  $("dlgbody").onchange = fill; fill();
+  $("w-go").onclick = async () => {
+    const name = $("w-name").value.trim(), b = bar($("w-bar").value), t = $("w-time").value, sv = picked();
+    if (!name || !b || t === "" || !sv.length) return toast("Fill name, service, barber and time");
+    const start = +t, mins = sv.reduce((a, v) => a + +v.mins, 0), adv = advanceFor(shop, day, start);
+    const ref = doc(collection(db, "shops", shopId, "bookings")); const w = writeBatch(db);
+    w.set(ref, { uid: "shop", byShop: true, name, phone: $("w-phone").value.replace(/\D/g, "").slice(-10), barber: b.id, barberName: b.name, backup: null, backupName: null, date: day, start, mins, services: sv.map(v => v.name), total: sv.reduce((a, v) => a + +v.price, 0), advance: $("w-paid").checked ? 0 : adv.amount, advanceWhy: adv.why, status: "booked", paid: $("w-paid").checked, utr: "", startAt: Timestamp.fromDate(new Date(new Date(day + "T00:00").getTime() + start * 60000)), cancelHours: +shop.cancelHours || 2, created: serverTimestamp() });
+    w.set(doc(db, "shops", shopId, "slots", ref.id), { uid: user.uid, barber: b.id, date: day, start, mins });
+    try { await w.commit(); $("dlg").close(); toast("Booking saved"); } catch (err) { toast("Could not save: " + err.code); }
+  };
+};
+
+// ---------------- Barbers ----------------
+function drawBarbers(){
+  $("blist").innerHTML = barbers.map(b => `<div class="card"><div class="row">${avatar(b)}<div class="grow"><b>${esc(b.name)}</b>${b.age ? `, ${b.age}` : ""} ${b.active === false ? "<span class='tag bad'>hidden</span>" : ""}<br>
+    <span class="mut">${b.years ? b.years + " yrs · " : ""}${stars(ratings[b.id]?.sum, ratings[b.id]?.n)} · works ${(b.days || [1, 2, 3, 4, 5, 6]).map(d => DAYS[d]).join(" ")}</span><br>${(b.langs || []).map(l => `<span class="tag">${esc(l)}</span>`).join("")}
+    ${(b.off || []).filter(d => d >= today()).length ? `<br><span class="mut">Off: ${(b.off || []).filter(d => d >= today()).sort().map(d => `<span class="tag bad">${nice(d)} <button class="link" data-unoff="${b.id}" data-d="${d}">undo</button></span>`).join("")}</span>` : ""}</div></div>
+    <div class="row" style="margin-top:8px"><button class="btn alt sm" data-edit="${b.id}">Edit</button><button class="btn alt sm" data-off="${b.id}">Off on a day…</button></div></div>`).join("") || `<div class="card">No barbers yet. Tap "+ Add barber".</div>`;
+}
+$("addb").onclick = () => editBarber({});
+$("blist").onclick = async e => {
+  const t = e.target;
+  if (t.dataset.edit) editBarber(bar(t.dataset.edit));
+  if (t.dataset.off) offDialog(bar(t.dataset.off));
+  if (t.dataset.unoff) { const b = bar(t.dataset.unoff); await updateDoc(doc(db, "shops", shopId, "barbers", b.id), { off: (b.off || []).filter(d => d !== t.dataset.d) }); }
+};
+function editBarber(b){
+  let photo = b.photo || "";
+  const days = b.days || [1, 2, 3, 4, 5, 6], langs = b.langs || ["Kannada"];
+  dialog(`<h3>${b.id ? "Edit barber" : "Add barber"}</h3>
+    <div class="row"><span id="e-av">${avatar({ ...b, photo })}</span><label class="btn alt sm">Photo<input type="file" accept="image/*" id="e-photo" hidden></label></div>
+    <label class="f">Name</label><input id="e-name" maxlength="40" value="${esc(b.name || "")}">
+    <div class="row"><div class="grow"><label class="f">Age</label><input id="e-age" type="number" min="16" max="80" value="${b.age || ""}"></div><div class="grow"><label class="f">Years of experience</label><input id="e-years" type="number" min="0" max="60" value="${b.years || ""}"></div></div>
+    <label class="f">Languages</label><div id="e-langs">${LANGS.map(l => `<span class="chip ${langs.includes(l) ? "on" : ""}">${l}</span>`).join("")}</div>
+    <label class="f">Works on</label><div id="e-days">${DAYS.map((d, i) => `<span class="chip ${days.includes(i) ? "on" : ""}" data-i="${i}">${d}</span>`).join("")}</div>
+    <label class="f">About (optional)</label><input id="e-about" maxlength="80" value="${esc(b.about || "")}" placeholder="e.g. Fades and beard styling">
+    <label class="svc"><input type="checkbox" id="e-active" ${b.active === false ? "" : "checked"}> Show to customers</label>
+    <div class="row" style="margin-top:10px"><button class="btn grow" id="e-save">Save</button><button class="btn alt" data-close>Close</button>${b.id ? `<button class="btn red sm" id="e-del">Remove</button>` : ""}</div>`);
+  $("e-langs").onclick = $("e-days").onclick = e => e.target.classList.contains("chip") && e.target.classList.toggle("on");
+  $("e-photo").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { photo = await shrinkPhoto(f); $("e-av").innerHTML = avatar({ photo }); } catch (err) { toast("Could not read that photo"); } };
+  $("e-save").onclick = async () => {
+    const name = $("e-name").value.trim(); if (!name) return toast("Type the barber's name");
+    const data = { name, age: +$("e-age").value || null, years: +$("e-years").value || 0, photo, about: $("e-about").value.trim(), active: $("e-active").checked,
+      langs: [...$("e-langs").querySelectorAll(".on")].map(x => x.textContent), days: [...$("e-days").querySelectorAll(".on")].map(x => +x.dataset.i), off: b.off || [] };
+    try { b.id ? await setDoc(doc(db, "shops", shopId, "barbers", b.id), data, { merge: true }) : await addDoc(collection(db, "shops", shopId, "barbers"), { ...data, order: barbers.length }); $("dlg").close(); toast("Saved"); }
+    catch (err) { toast("Could not save: " + err.code); }
+  };
+  if ($("e-del")) $("e-del").onclick = async () => { if (!confirm(`Remove ${b.name}? Old bookings stay.`)) return; await deleteDoc(doc(db, "shops", shopId, "barbers", b.id)); $("dlg").close(); };
+}
+// Mark a barber off for a date and list the customers to tell.
+function offDialog(b){
+  dialog(`<h3>${esc(b.name)} is off on…</h3><input type="date" id="o-date" min="${today()}" value="${today()}"><div id="o-out"></div>
+    <div class="row" style="margin-top:10px"><button class="btn grow" id="o-go">Mark off</button><button class="btn alt" data-close>Close</button></div>`);
+  $("o-go").onclick = async () => {
+    const d = $("o-date").value; if (!d) return;
+    await updateDoc(doc(db, "shops", shopId, "barbers", b.id), { off: [...new Set([...(b.off || []), d])] });
+    const qs = await getDocs(query(collection(db, "shops", shopId, "bookings"), where("date", "==", d)));
+    const hit = []; qs.forEach(x => { const v = { id: x.id, ...x.data() }; if (v.barber === b.id && v.status === "booked") hit.push(v); });
+    const link = `${location.origin}/?s=${shopId}`;
+    $("o-out").innerHTML = `<p class="tag ok" style="display:block;margin:10px 0">${esc(b.name)} marked off on ${nice(d)}. Customers can no longer book him that day.</p>` +
+      (hit.length ? `<p><b>${hit.length} customer(s) already booked.</b> Message each one; they keep their booking amount:</p>` + hit.map(v => `<div class="row" style="margin:6px 0"><span class="grow">${hm(v.start)} · ${esc(v.name)}${v.backupName ? ` <span class="tag peak">backup: ${esc(v.backupName)}</span>` : ""}</span>
+        <a class="btn sm" style="text-decoration:none" target="_blank" href="${waLink(v.phone, `Hi ${v.name}, this is ${shop.name}. Sorry, ${b.name} is not available on ${nice(d)}. Your ₹${v.advance} booking amount is safe. ${v.backupName ? `${v.backupName} (your backup choice) can do your ${hm(v.start)} slot. ` : ""}Reply 1 to see another barber at the same time, 2 to choose another day, or 3 for a refund. Or rebook here: ${link}`)}">WhatsApp</a></div>`).join("") + `<p class="mut">Then use "Move to another barber" on the Bookings tab for those who agree.</p>` : `<p class="mut">No customers were booked with ${esc(b.name)} that day.</p>`);
+  };
+}
+
+// ---------------- Due for a haircut ----------------
+async function loadDue(){
+  if (!shop) return;
+  $("duehelp").textContent = `Customers whose last visit was ${shop.remindDays}+ days ago and who have no booking coming up. Tap WhatsApp to send a reminder with their barber's free times.`;
+  $("duelist").innerHTML = `<p class="mut">Loading…</p>`;
+  const qs = await getDocs(query(collection(db, "shops", shopId, "bookings"), where("date", ">=", addDays(today(), -120))));
+  const byPhone = {};
+  qs.forEach(d => { const b = d.data(); if (!b.phone) return; const p = byPhone[b.phone] ||= { name: b.name, phone: b.phone, last: null, upcoming: false };
+    if (b.status === "done" && (!p.last || b.date > p.last.date)) p.last = b; if (b.status === "booked" && b.date >= today()) p.upcoming = true; });
+  const due = Object.values(byPhone).filter(p => p.last && !p.upcoming && (new Date(today() + "T00:00") - new Date(p.last.date + "T00:00")) / 86400000 >= shop.remindDays);
+  const rows = [];
+  for (const p of due) {
+    const b = bar(p.last.barber); let times = "";
+    if (b) for (let i = 1; i <= 7 && !times; i++) { const d = addDays(today(), i); if (!works(b, d)) continue;
+      const busy = (await getDocs(query(collection(db, "shops", shopId, "slots"), where("date", "==", d)))).docs.map(x => x.data()).filter(x => x.barber === b.id);
+      const f = freeStarts(shop, b, busy, d, p.last.mins || 30).filter(t => t >= toMin("17:00")).slice(0, 2); if (f.length) times = `${nice(d)} at ${f.map(hm).join(" or ")}`; }
+    const days = Math.round((new Date(today() + "T00:00") - new Date(p.last.date + "T00:00")) / 86400000);
+    rows.push(`<div class="it"><span class="grow"><b>${esc(p.name)}</b> · ${esc(p.phone)}<br><span class="mut">Last visit ${days} days ago with ${esc(p.last.barberName)}</span></span>
+      <a class="btn sm" style="text-decoration:none" target="_blank" href="${waLink(p.phone, `Hi ${p.name}, it's been ${days} days since your last haircut at ${shop.name}. ${b ? `${b.name} is free ${times || "this week"}.` : ""} Book in one tap: ${location.origin}/?s=${shopId}`)}">WhatsApp</a></div>`);
+  }
+  $("duelist").innerHTML = rows.join("") || `<p class="mut">Nobody is due right now.</p>`;
+}
+function drawDue(){ if (!$("t-due").classList.contains("hide")) loadDue(); }
+
+// ---------------- Settings ----------------
+function drawSettings(){
+  if (!shop || $("sform").contains(document.activeElement)) return;
+  const sv = shop.services || DEFAULT_SERVICES;
+  $("sform").innerHTML = `<div class="card"><h3>Shop</h3>
+    <div class="cover" id="s-cv" style="margin:0 0 10px;border-radius:12px;${shop.cover ? `background-image:url('${shop.cover}')` : ""}">${shop.cover ? "" : "✂"}</div>
+    <label class="btn alt sm" style="display:inline-block">Change shop photo<input type="file" accept="image/*" id="s-cover" hidden></label>
+    <label class="f">Name</label><input id="s-name" value="${esc(shop.name)}">
+    <label class="f">Area</label><input id="s-area" value="${esc(shop.area || "")}">
+    <label class="f">Address (for Google Maps directions)</label><input id="s-address" value="${esc(shop.address || "")}">
+    <label class="f">WhatsApp number</label><input id="s-phone" value="${esc(shop.phone || "")}">
+    <label class="f">UPI ID (booking amounts go here)</label><input id="s-upi" value="${esc(shop.upi || "")}" placeholder="name@bank"></div>
+  <div class="card"><h3>Hours and breaks</h3>
+    <div class="row"><div class="grow"><label class="f">Opens</label><input type="time" id="s-open" value="${shop.open}"></div><div class="grow"><label class="f">Closes</label><input type="time" id="s-close" value="${shop.close}"></div><div class="grow"><label class="f">Gap between customers (min)</label><input type="number" id="s-buffer" value="${shop.buffer}"></div></div>
+    <label class="f">Breaks (no bookings). Each barber gets the same breaks.</label>
+    <div id="s-breaks">${(shop.breaks || []).map(b => brkRow(b)).join("")}</div><button class="btn alt sm" id="s-addbrk">+ Add break</button></div>
+  <div class="card"><h3>Booking amount (advance)</h3><p class="mut">Customers pay this when booking. It is taken off the final bill. If they don't come, the shop keeps it.</p>
+    <div class="row"><div class="grow"><label class="f">Normal amount ₹</label><input type="number" id="s-advance" value="${shop.advance}"></div><div class="grow"><label class="f">Late grace (min)</label><input type="number" id="s-grace" value="${shop.graceMins}"></div><div class="grow"><label class="f">Free cancel up to (hours before)</label><input type="number" id="s-cancel" value="${shop.cancelHours}"></div></div>
+    <div class="row"><div class="grow"><label class="f">Peak time from</label><input type="time" id="s-pf" value="${shop.peakFrom}"></div><div class="grow"><label class="f">to</label><input type="time" id="s-pt" value="${shop.peakTo}"></div><div class="grow"><label class="f">Peak extra ₹</label><input type="number" id="s-pe" value="${shop.peakExtra}"></div></div>
+    <label class="f">Peak all day on</label><div id="s-pdays">${DAYS.map((d, i) => `<span class="chip ${(shop.peakDays || []).includes(i) ? "on" : ""}" data-i="${i}">${d}</span>`).join("")}</div>
+    <div class="row"><div class="grow"><label class="f">Urgent: less than (hours) away</label><input type="number" id="s-uh" value="${shop.urgentHours}"></div><div class="grow"><label class="f">Urgent extra ₹</label><input type="number" id="s-ue" value="${shop.urgentExtra}"></div></div>
+    <div class="row"><div class="grow"><label class="f">Early: booked (days) ahead</label><input type="number" id="s-ed" value="${shop.earlyDays}"></div><div class="grow"><label class="f">Early discount ₹</label><input type="number" id="s-eo" value="${shop.earlyOff}"></div></div>
+    <label class="f">Remind customers after (days)</label><input type="number" id="s-remind" value="${shop.remindDays}"></div>
+  <div class="card"><h3>Services and prices</h3><div id="s-svcs">${sv.map(svcRow).join("")}</div><button class="btn alt sm" id="s-addsvc">+ Add service</button></div>
+  <button class="btn" id="s-save" style="width:100%">Save settings</button>`;
+  $("s-cover").onchange = async e => { const f = e.target.files[0]; if (!f) return; try { const c = await shrinkCover(f); await updateDoc(doc(db, "shops", shopId), { cover: c }); toast("Shop photo saved"); } catch (err) { toast("Could not use that photo"); } };
+  $("s-addbrk").onclick = () => $("s-breaks").insertAdjacentHTML("beforeend", brkRow({ label: "Break", from: "16:00", to: "16:15" }));
+  $("s-addsvc").onclick = () => $("s-svcs").insertAdjacentHTML("beforeend", svcRow({ id: "s" + Date.now().toString(36), name: "", mins: 30, price: 100 }));
+  $("s-pdays").onclick = e => e.target.classList.contains("chip") && e.target.classList.toggle("on");
+  $("sform").onclick = e => { if (e.target.dataset.rm != null) e.target.closest(".row").remove(); };
+  $("s-save").onclick = saveSettings;
+}
+const brkRow = b => `<div class="row" style="margin:4px 0"><input class="grow b-l" value="${esc(b.label)}" style="width:110px"><input type="time" class="b-f" value="${b.from}" style="width:auto"><span>to</span><input type="time" class="b-t" value="${b.to}" style="width:auto"><button class="btn alt sm" data-rm>✕</button></div>`;
+const svcRow = v => `<div class="row" style="margin:4px 0" data-id="${esc(v.id)}"><input class="grow v-n" value="${esc(v.name)}" placeholder="Service"><input type="number" class="v-m" value="${v.mins}" style="width:70px" title="minutes"><span class="mut">min ₹</span><input type="number" class="v-p" value="${v.price}" style="width:80px"><button class="btn alt sm" data-rm>✕</button></div>`;
+async function saveSettings(){
+  const val = id => $(id).value.trim(), num = id => +$(id).value || 0;
+  const data = { name: val("s-name"), area: val("s-area"), address: val("s-address"), phone: val("s-phone").replace(/\D/g, "").slice(-10), upi: val("s-upi"),
+    open: val("s-open"), close: val("s-close"), buffer: num("s-buffer"), advance: num("s-advance"), graceMins: num("s-grace"), cancelHours: num("s-cancel"),
+    peakFrom: val("s-pf"), peakTo: val("s-pt"), peakExtra: num("s-pe"), peakDays: [...$("s-pdays").querySelectorAll(".on")].map(x => +x.dataset.i),
+    urgentHours: num("s-uh"), urgentExtra: num("s-ue"), earlyDays: num("s-ed"), earlyOff: num("s-eo"), remindDays: num("s-remind") || 25,
+    breaks: [...$("s-breaks").children].map(r => ({ label: r.querySelector(".b-l").value.trim() || "Break", from: r.querySelector(".b-f").value, to: r.querySelector(".b-t").value })).filter(b => b.from && b.to && b.from < b.to),
+    services: [...$("s-svcs").children].map(r => ({ id: r.dataset.id, name: r.querySelector(".v-n").value.trim(), mins: +r.querySelector(".v-m").value || 15, price: +r.querySelector(".v-p").value || 0 })).filter(v => v.name) };
+  if (!data.name) return toast("Shop name is needed");
+  try { await updateDoc(doc(db, "shops", shopId), data); toast("Settings saved"); document.activeElement.blur(); drawSettings(); } catch (e) { toast("Could not save: " + e.code); }
+}
+
+// ---------------- Share ----------------
+function drawShare(){
+  const link = `${location.origin}/?s=${shopId}`;
+  $("sharebox").innerHTML = `<div class="card"><h3>Your booking link</h3><p class="mut">Share this on WhatsApp, Instagram and Google Maps, or print the QR code and stick it at the counter.</p>
+    <input readonly value="${link}" onclick="this.select()"><div class="qr" id="sqr"></div>
+    <div class="row"><button class="btn grow" id="copy">Copy link</button><a class="btn alt grow" style="text-align:center;text-decoration:none" target="_blank" href="https://wa.me/?text=${encodeURIComponent(`Book your haircut at ${shop.name}: ${link}`)}">Share on WhatsApp</a><a class="btn alt grow" style="text-align:center;text-decoration:none" target="_blank" href="${link}">Open customer page</a></div></div>`;
+  if (window.qrcode) { const q = qrcode(0, "M"); q.addData(link); q.make(); $("sqr").innerHTML = q.createSvgTag({ cellSize: 5, margin: 2 }); }
+  $("copy").onclick = () => navigator.clipboard.writeText(link).then(() => toast("Link copied"));
+}
+</script>
+</body>
+</html>

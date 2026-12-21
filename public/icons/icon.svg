@@ -1,0 +1,19 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 512 512">
+  <rect width="512" height="512" rx="112" fill="#161a2e"/>
+  <!-- barber pole stripes -->
+  <g transform="translate(330 96)">
+    <rect x="0" y="0" width="70" height="230" rx="35" fill="#fff"/>
+    <clipPath id="p"><rect x="0" y="0" width="70" height="230" rx="35"/></clipPath>
+    <g clip-path="url(#p)" fill="#c0303f">
+      <path d="M-40 20 L110 -40 L110 0 L-40 60Z"/><path d="M-40 100 L110 40 L110 80 L-40 140Z"/><path d="M-40 180 L110 120 L110 160 L-40 220Z"/><path d="M-40 260 L110 200 L110 240 L-40 300Z"/>
+    </g>
+    <rect x="-8" y="-14" width="86" height="22" rx="11" fill="#e0a526"/><rect x="-8" y="222" width="86" height="22" rx="11" fill="#e0a526"/>
+  </g>
+  <!-- scissors -->
+  <g transform="translate(70 120) rotate(-30 120 150)" fill="none" stroke="#fff" stroke-width="22" stroke-linecap="round">
+    <circle cx="60" cy="250" r="42"/><circle cx="180" cy="250" r="42"/>
+    <path d="M90 220 L190 40"/><path d="M150 220 L50 40"/>
+  </g>
+  <!-- clock tick -->
+  <g transform="translate(300 330)"><circle cx="60" cy="60" r="62" fill="#e0a526"/><path d="M60 26 V62 L84 78" stroke="#161a2e" stroke-width="14" fill="none" stroke-linecap="round"/></g>
+</svg>

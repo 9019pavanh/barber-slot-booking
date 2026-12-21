@@ -1,0 +1,315 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Barber Slot: book your barber</title>
+<meta name="theme-color" content="#7a1f2b">
+<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Playfair+Display:wght@700&display=swap">
+<link rel="stylesheet" href="/style.css">
+<link rel="manifest" href="/manifest.webmanifest">
+<link rel="icon" href="/icons/icon-192.png">
+<link rel="apple-touch-icon" href="/icons/icon-192.png">
+</head>
+<body>
+<header><span class="logo">✂ Barber Slot</span><span class="sp"></span><button id="install" class="hide">📲 Install</button><button id="mine" class="hide">My bookings</button><button id="who">Sign in</button></header>
+<main>
+  <div id="pick" class="hide">
+    <div class="hero"><img src="/icons/icon-192.png" alt=""><div><h1>Book your barber.<br>Skip the waiting.</h1><p>See who's free, pick a barber who speaks your language, and get a fixed time.</p></div></div>
+    <div class="how3"><div><b>💈</b>Pick a barber<br><span class="mut">photo, language, experience</span></div><div><b>🕒</b>Pick a free time<br><span class="mut">dark = free</span></div><div><b>📲</b>Pay ₹ to hold it<br><span class="mut">PhonePe · GPay · Paytm</span></div></div>
+    <h2>Barber shops</h2>
+    <div id="shops"></div>
+    <p class="mut" style="text-align:center;margin-top:24px">Own a barber shop? <a href="/shop">Put your shop on Barber Slot →</a></p>
+  </div>
+
+  <div id="book" class="hide">
+    <div class="card" id="shopcard"></div>
+    <div id="remind"></div>
+
+    <h2><span class="step">1</span>What do you want?</h2>
+    <div class="card" id="svcs"></div>
+
+    <h2><span class="step">2</span>Choose your barber</h2>
+    <p class="mut">Pick someone who speaks your language. Tap once for your first choice, and tap another for a backup if the first one is running late.</p>
+    <div id="langs"></div>
+    <div class="barbers" id="barbers"></div>
+    <p class="mut" id="choice"></p>
+
+    <h2><span class="step">3</span>Pick a day and time</h2>
+    <div class="days" id="days"></div>
+    <div class="legend"><span><i style="background:var(--acc)"></i>Free</span><span><i style="background:#b07a12"></i>Free (peak time)</span><span><i style="background:#ebe9e4"></i>Booked / break / past</span></div>
+    <div class="slots" id="slots"></div>
+
+    <h2><span class="step">4</span>Your details</h2>
+    <div class="card">
+      <div id="needlogin"><p>Sign in with Google to book, so you can see and change your booking later.</p><button class="btn" id="login2">Sign in with Google</button></div>
+      <div id="details" class="hide">
+        <div class="me"><span id="cav"></span><div><b>Your photo (optional)</b><br><span class="mut">Helps the barber know you when you walk in.</span><br><label class="link" style="cursor:pointer;color:var(--acc);text-decoration:underline">Add / change photo<input type="file" accept="image/*" id="cphoto" hidden></label></div></div>
+        <label class="f">Your name</label><input id="cname" maxlength="40" placeholder="Name">
+        <label class="f">WhatsApp number</label><input id="cphone" inputmode="tel" maxlength="15" placeholder="10-digit mobile number">
+        <div id="creditbox"></div>
+      </div>
+    </div>
+    <div class="sum"><div class="grow" id="sumtxt">Choose a service, barber and time</div><button class="btn" id="go" disabled>Book</button></div>
+  </div>
+
+  <div id="paid" class="hide"></div>
+  <div id="mylist" class="hide"></div>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
+<script type="module">
+import { db, auth, $, esc, login, logout, onUser, shrinkPhoto, DEFAULT_SERVICES, LANGS, nice, today, addDays, hm, toMin, works, daySlots, freeStarts, advanceFor, upiLinks, waLink, stars, avatar, toast, S, dow, DAYS } from "/common.js";
+import { collection, doc, getDoc, getDocs, onSnapshot, query, where, writeBatch, updateDoc, setDoc, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
+
+const shopId = new URLSearchParams(location.search).get("s");
+let shop = null, barbers = [], ratings = {}, user = null, myBookings = [];
+const pickState = { svcs: new Set(["hair"]), b1: null, b2: null, date: today(), t: null, lang: "" };
+let busyUnsub = null, busy = {}, myPhoto = "";
+function drawMe(){ $("cav").innerHTML = avatar({ name: $("cname").value || user?.displayName || "?", photo: myPhoto }, false); }
+$("cphoto").onchange = async e => { const f = e.target.files[0]; if (!f || !user) return; try { myPhoto = await shrinkPhoto(f, 200); drawMe(); await setDoc(doc(db, "users", user.uid), { photo: myPhoto }, { merge: true }); toast("Photo saved"); } catch (err) { toast("Could not use that photo"); } };   // busy[barberId] = [{start, mins}] for the chosen date
+
+onUser(async u => {
+  user = u;
+  $("who").textContent = u ? "Sign out" : "Sign in";
+  $("mine").classList.toggle("hide", !u || !shopId);
+  $("needlogin").classList.toggle("hide", !!u); $("details").classList.toggle("hide", !u);
+  if (u) {
+    const me = (await getDoc(doc(db, "users", u.uid))).data() || {};
+    if (!$("cname").value) $("cname").value = me.name || u.displayName || "";
+    if (!$("cphone").value) $("cphone").value = me.phone || "";
+    myPhoto = me.photo || ""; drawMe();
+    if (shopId) watchMine();
+  }
+  update();
+});
+$("who").onclick = () => user ? logout() : login().catch(e => toast("Sign-in failed: " + e.code));
+$("login2").onclick = () => login().catch(e => toast("Sign-in failed: " + e.code));
+$("mine").onclick = () => showMine(true);
+
+// ---------- Shop list (no ?s= in the link) ----------
+if (!shopId) {
+  $("pick").classList.remove("hide");
+  getDocs(collection(db, "shops")).then(qs => {
+    const rows = []; qs.forEach(d => rows.push({ id: d.id, ...d.data() }));
+    $("shops").innerHTML = rows.length ? rows.map(s => `<a class="shopc" href="/?s=${s.id}"><div class="cv" style="${s.cover ? `background-image:url('${s.cover}')` : ""}">${s.cover ? "" : "✂"}</div><div class="in"><h3>${esc(s.name)}</h3><span class="mut">📍 ${esc(s.area || "")} · open ${hm(toMin(s.open || "06:00"))}–${hm(toMin(s.close || "22:00"))}</span></div></a>`).join("")
+      : `<div class="card">No shops yet. Shop owners can start at <a href="/shop">/shop</a>.</div>`;
+  });
+} else {
+  $("book").classList.remove("hide");
+  onSnapshot(doc(db, "shops", shopId), s => { if (!s.exists()) { $("book").innerHTML = "<div class='card'>This shop link is not valid.</div>"; return; } shop = S(s.data()); drawShop(); drawSvcs(); update(); });
+  onSnapshot(collection(db, "shops", shopId, "barbers"), qs => { barbers = []; qs.forEach(d => barbers.push({ id: d.id, ...d.data() })); barbers.sort((a, b) => (a.order ?? 99) - (b.order ?? 99) || a.name.localeCompare(b.name)); drawLangs(); update(); });
+  onSnapshot(collection(db, "shops", shopId, "reviews"), qs => { ratings = {}; qs.forEach(d => { const r = d.data(); const x = ratings[r.barber] ||= { sum: 0, n: 0 }; x.sum += r.stars; x.n++; }); update(); });
+  watchBusy();
+}
+
+function drawShop(){
+  const br = (shop.breaks || []).map(b => `${esc(b.label)} ${hm(toMin(b.from))}–${hm(toMin(b.to))}`).join(" · ");
+  $("shopcard").innerHTML = `<div class="cover" style="${shop.cover ? `background-image:url('${shop.cover}')` : ""}">${shop.cover ? "" : "✂"}</div><h3 style="font-size:22px">${esc(shop.name)}</h3>
+    <div class="mut">${esc(shop.area || "")}${shop.address ? " · " + esc(shop.address) : ""}</div>
+    <div class="mut">Open ${hm(toMin(shop.open))} – ${hm(toMin(shop.close))}${br ? " · " + br : ""}</div>
+    <div class="row" style="margin-top:8px">${shop.phone ? `<a class="tag ok" href="${waLink(shop.phone, "Hi, I want to book a haircut")}">WhatsApp the shop</a>` : ""}${shop.address ? `<a class="tag" href="https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(shop.name + " " + shop.address)}">Directions</a>` : ""}</div>`;
+  document.title = shop.name + ": book your barber";
+}
+const services = () => (shop?.services?.length ? shop.services : DEFAULT_SERVICES);
+function drawSvcs(){
+  $("svcs").innerHTML = services().map(v => `<label class="svc"><input type="checkbox" data-id="${esc(v.id)}" ${pickState.svcs.has(v.id) ? "checked" : ""}><span class="grow"><b>${esc(v.name)}</b><br><span class="mut">${v.mins} min</span></span><b>₹${v.price}</b></label>`).join("");
+}
+$("svcs").onchange = e => { const id = e.target.dataset.id; if (!id) return; e.target.checked ? pickState.svcs.add(id) : pickState.svcs.delete(id); pickState.t = null; update(); };
+const chosen = () => services().filter(v => pickState.svcs.has(v.id));
+const needMins = () => chosen().reduce((a, v) => a + (+v.mins || 0), 0);
+const total = () => chosen().reduce((a, v) => a + (+v.price || 0), 0);
+
+function drawLangs(){
+  const have = [...new Set(barbers.flatMap(b => b.langs || []))];
+  $("langs").innerHTML = have.length > 1 ? `<div class="mut" style="margin-bottom:4px">Speaks:</div>` + ["", ...have].map(l => `<span class="chip ${pickState.lang === l ? "on" : ""}" data-l="${esc(l)}">${l ? esc(l) : "Any language"}</span>`).join("") : "";
+}
+$("langs").onclick = e => { const c = e.target.closest(".chip"); if (!c) return; pickState.lang = c.dataset.l; drawLangs(); update(); };
+
+function drawBarbers(){
+  const list = barbers.filter(b => b.active !== false && (!pickState.lang || (b.langs || []).includes(pickState.lang)));
+  $("barbers").innerHTML = list.map(b => {
+    const on = works(b, pickState.date), r = ratings[b.id];
+    return `<div class="barber ${pickState.b1 === b.id ? "on" : ""} ${pickState.b2 === b.id ? "b2" : ""} ${on ? "" : "off"}" data-id="${b.id}">
+      ${avatar(b)}<div class="grow"><b>${esc(b.name)}</b>${b.age ? `, ${b.age}` : ""}<br>
+      <span class="mut">${b.years ? b.years + " yrs experience · " : ""}${r ? stars(r.sum, r.n) : "New"}</span><br>
+      ${(b.langs || []).map(l => `<span class="tag">${esc(l)}</span>`).join("")}
+      ${on ? "" : `<br><span class="tag bad">Not working on ${nice(pickState.date)}</span>`}
+      ${pickState.b1 === b.id ? `<br><span class="tag ok">1st choice</span>` : pickState.b2 === b.id ? `<br><span class="tag peak">Backup</span>` : ""}
+      ${b.about ? `<div class="mut" style="margin-top:4px">${esc(b.about)}</div>` : ""}</div></div>`;
+  }).join("") || `<p class="mut">No barber matches. Try "Any language".</p>`;
+  const n1 = barbers.find(b => b.id === pickState.b1), n2 = barbers.find(b => b.id === pickState.b2);
+  $("choice").innerHTML = n1 ? `First choice: <b>${esc(n1.name)}</b>${n2 ? ` · Backup: <b>${esc(n2.name)}</b> <button class="link" id="nob2">remove backup</button>` : " · Tap another barber to add a backup (optional)"}` : "";
+  if ($("nob2")) $("nob2").onclick = () => { pickState.b2 = null; update(); };
+}
+$("barbers").onclick = e => {
+  const c = e.target.closest(".barber"); if (!c || c.classList.contains("off")) return; const id = c.dataset.id;
+  if (pickState.b1 === id) { pickState.b1 = pickState.b2; pickState.b2 = null; }
+  else if (!pickState.b1) pickState.b1 = id;
+  else if (pickState.b2 === id) pickState.b2 = null;
+  else pickState.b2 = id;
+  pickState.t = null; update();
+};
+
+function drawDays(){
+  const early = shop.earlyOff ? shop.earlyDays : 99;
+  $("days").innerHTML = Array.from({ length: 10 }, (_, i) => addDays(today(), i)).map((d, i) => {
+    const dt = new Date(d + "T00:00");
+    return `<div class="day ${pickState.date === d ? "on" : ""}" data-d="${d}"><small>${i === 0 ? "Today" : i === 1 ? "Tomorrow" : DAYS[dt.getDay()]}</small><b>${dt.getDate()}</b><small>${dt.toLocaleDateString("en-IN", { month: "short" })}</small>${i >= early ? `<small>−₹${shop.earlyOff}</small>` : ""}</div>`;
+  }).join("");
+}
+$("days").onclick = e => { const c = e.target.closest(".day"); if (!c) return; pickState.date = c.dataset.d; pickState.t = null; watchBusy(); update(); };
+
+function watchBusy(){
+  busyUnsub?.(); busy = {};
+  busyUnsub = onSnapshot(query(collection(db, "shops", shopId, "slots"), where("date", "==", pickState.date)), qs => {
+    busy = {}; qs.forEach(d => { const x = d.data(); (busy[x.barber] ||= []).push({ start: x.start, mins: x.mins }); });
+    if (pickState.t != null && pickState.b1 && !freeStarts(shop, bar(pickState.b1), busy[pickState.b1] || [], pickState.date, needMins()).includes(pickState.t)) { pickState.t = null; toast("That time was just taken. Please pick another."); }
+    update();
+  });
+}
+const bar = id => barbers.find(b => b.id === id);
+
+function drawSlots(){
+  const b = bar(pickState.b1), need = needMins();
+  if (!b) { $("slots").innerHTML = `<p class="mut" style="grid-column:1/-1">Choose a barber first.</p>`; return; }
+  if (!need) { $("slots").innerHTML = `<p class="mut" style="grid-column:1/-1">Choose at least one service.</p>`; return; }
+  if (!works(b, pickState.date)) { $("slots").innerHTML = `<p class="mut" style="grid-column:1/-1">${esc(b.name)} is not working on ${nice(pickState.date)}. Pick another day or barber.</p>`; return; }
+  const all = daySlots(shop, b, busy[b.id] || [], pickState.date, need);
+  const free = all.filter(x => x.state === "free").length;
+  $("slots").innerHTML = (free ? "" : `<p class="mut" style="grid-column:1/-1">No free time left for ${need} min with ${esc(b.name)} on this day.</p>`) +
+    all.map(x => `<button class="slot ${x.state} ${x.peak ? "peak" : ""} ${pickState.t === x.t ? "on" : ""}" data-t="${x.t}" ${x.state === "free" ? "" : "disabled"}>${hm(x.t)}<small>${x.state === "free" ? (x.peak ? "peak" : "free") : esc(x.note || "past")}</small></button>`).join("");
+}
+$("slots").onclick = e => { const c = e.target.closest(".slot.free"); if (!c) return; pickState.t = +c.dataset.t; update(); };
+
+function credits(){ return myBookings.filter(b => b.status === "cancelled" && b.paid && b.credit && !b.creditUsedBy); }
+
+function update(){
+  if (!shop) return;
+  drawDays(); drawBarbers(); drawSlots();
+  const ok = pickState.b1 && pickState.t != null && needMins() > 0;
+  let txt = "Choose a service, barber and time";
+  if (ok) {
+    const a = advanceFor(shop, pickState.date, pickState.t), cr = credits()[0];
+    txt = `<b>${nice(pickState.date)}, ${hm(pickState.t)}</b> · ${needMins()} min · ₹${total()} total<br><span class="mut">Pay now: <b>₹${cr ? 0 : a.amount}</b> ${cr ? "(using your ₹" + cr.advance + " credit)" : "(" + a.why.join(", ") + ")"}. The rest at the shop.</span>`;
+  }
+  $("sumtxt").innerHTML = txt;
+  $("go").disabled = !ok;
+  $("go").textContent = user ? "Book" : "Sign in to book";
+  const cr = credits()[0];
+  $("creditbox").innerHTML = cr ? `<p class="tag ok" style="display:block;margin-top:10px">You have ₹${cr.advance} credit from a cancelled booking. It will be used for this one.</p>` : "";
+}
+
+$("go").onclick = async () => {
+  if (!user) return login().catch(e => toast("Sign-in failed: " + e.code));
+  const name = $("cname").value.trim(), phone = $("cphone").value.replace(/\D/g, "").slice(-10);
+  if (!name) return toast("Please type your name"); if (phone.length !== 10) return toast("Please type your 10-digit WhatsApp number");
+  const b = bar(pickState.b1), need = needMins();
+  if (!freeStarts(shop, b, busy[b.id] || [], pickState.date, need).includes(pickState.t)) { pickState.t = null; update(); return toast("That time is not free any more. Please pick another."); }
+  $("go").disabled = true;
+  const a = advanceFor(shop, pickState.date, pickState.t), cr = credits()[0];
+  const ref = doc(collection(db, "shops", shopId, "bookings"));
+  const b2 = bar(pickState.b2);
+  const startAt = Timestamp.fromDate(new Date(new Date(pickState.date + "T00:00").getTime() + pickState.t * 60000));
+  const bk = { uid: user.uid, name, phone, barber: b.id, barberName: b.name, backup: b2?.id || null, backupName: b2?.name || null,
+    photo: myPhoto || null, date: pickState.date, start: pickState.t, mins: need, services: chosen().map(v => v.name), total: total(),
+    advance: cr ? +cr.advance : a.amount, advanceWhy: cr ? ["Credit from earlier booking"] : a.why, creditFrom: cr ? cr.id : null,
+    status: "booked", paid: false, utr: "", startAt, cancelHours: +shop.cancelHours || 2, created: serverTimestamp() };
+  try {
+    const batch = writeBatch(db);
+    batch.set(ref, bk);
+    batch.set(doc(db, "shops", shopId, "slots", ref.id), { uid: user.uid, barber: b.id, date: bk.date, start: bk.start, mins: need });
+    if (cr) batch.update(doc(db, "shops", shopId, "bookings", cr.id), { creditUsedBy: ref.id });
+    await batch.commit();
+    setDoc(doc(db, "users", user.uid), { name, phone }, { merge: true }).catch(() => {});
+    showPay({ id: ref.id, ...bk });
+  } catch (e) { toast("Could not book. Check your internet and try again."); console.error(e); }
+  $("go").disabled = false;
+};
+
+function showPay(bk){
+  $("book").classList.add("hide"); $("mylist").classList.add("hide"); $("paid").classList.remove("hide");
+  const links = upiLinks(shop, bk.advance, `Booking ${bk.id.slice(0, 6)} ${bk.name}`);
+  const msg = `Booked at ${shop.name}: ${bk.services.join(" + ")} with ${bk.barberName} on ${nice(bk.date)} at ${hm(bk.start)}. Booking ${bk.id.slice(0, 6)}.`;
+  $("paid").innerHTML = `<div class="card"><h2 style="margin-top:0">✅ Slot held for you</h2>
+    <p><b>${esc(bk.services.join(" + "))}</b> with <b>${esc(bk.barberName)}</b>${bk.backupName ? ` (backup: ${esc(bk.backupName)})` : ""}<br>${nice(bk.date)}, ${hm(bk.start)} · ${bk.mins} min · ₹${bk.total} total</p>
+    <p class="mut">Please come on time. If you are more than ${shop.graceMins} minutes late, the slot may go to the next customer. You can cancel up to ${shop.cancelHours} hours before and keep your booking amount as credit.</p></div>
+    ${bk.advance > 0 && shop.upi ? `<div class="card pay"><h3>Pay the booking amount: ₹${bk.advance}</h3><p class="mut">${esc(bk.advanceWhy.join(", "))}. This is taken off your final bill.</p>
+      <a href="${links.any}" style="background:var(--acc)">Pay ₹${bk.advance} with any UPI app</a>
+      <div class="row"><a class="grow" href="${links.phonepe}" style="background:#5f259f">PhonePe</a><a class="grow" href="${links.gpay}" style="background:#1a73e8">Google Pay</a><a class="grow" href="${links.paytm}" style="background:#00b9f1">Paytm</a></div>
+      <p class="mut">On a computer? Scan this with your phone:</p><div class="qr" id="qr"></div>
+      <label class="f">After paying, type the UPI reference number (12 digits) so the shop can match it</label>
+      <div class="row"><input id="utr" class="grow" inputmode="numeric" maxlength="22" placeholder="UPI reference / UTR"><button class="btn sm" id="saveutr">I've paid</button></div></div>`
+      : bk.advance > 0 ? `<div class="card"><p>Pay the ₹${bk.advance} booking amount at the shop.</p></div>` : `<div class="card"><p>Your credit covers the booking amount. Nothing to pay now.</p></div>`}
+    <div class="card"><a class="btn" style="display:block;text-align:center;text-decoration:none" href="${waLink(shop.phone || bk.phone, msg)}">Send booking details on WhatsApp</a>
+    <p class="row" style="margin-top:10px"><button class="btn alt grow" id="tomine">My bookings</button><button class="btn alt grow" id="again">Book another</button></p></div>`;
+  if ($("qr") && window.qrcode) { const q = qrcode(0, "M"); q.addData(links.any); q.make(); $("qr").innerHTML = q.createSvgTag({ cellSize: 4, margin: 2 }); }
+  if ($("saveutr")) $("saveutr").onclick = async () => { const u = $("utr").value.trim(); if (u.length < 6) return toast("Type the reference number from your UPI app"); try { await updateDoc(doc(db, "shops", shopId, "bookings", bk.id), { utr: u }); toast("Thanks! The shop will confirm your payment."); } catch (e) { toast("Could not save. Try again."); } };
+  $("tomine").onclick = () => showMine(true); $("again").onclick = backToBook;
+  scrollTo(0, 0);
+}
+function backToBook(){ $("paid").classList.add("hide"); $("mylist").classList.add("hide"); $("book").classList.remove("hide"); pickState.t = null; update(); scrollTo(0, 0); }
+
+// ---------- My bookings ----------
+let mineUnsub = null, mineOpen = false;
+function watchMine(){
+  mineUnsub?.();
+  mineUnsub = onSnapshot(query(collection(db, "shops", shopId, "bookings"), where("uid", "==", user.uid)), qs => {
+    myBookings = []; qs.forEach(d => myBookings.push({ id: d.id, ...d.data() }));
+    myBookings.sort((a, b) => (b.date + String(b.start).padStart(4, "0")).localeCompare(a.date + String(a.start).padStart(4, "0")));
+    drawRemind(); update(); if (mineOpen) showMine();
+  }, e => console.error(e));
+}
+const STATUS = { booked: ["Booked", "ok"], arrived: ["At the shop", "warn"], done: ["Done", ""], noshow: ["Missed", "bad"], cancelled: ["Cancelled", "bad"] };
+function showMine(open){
+  if (open) mineOpen = true;
+  $("book").classList.add("hide"); $("paid").classList.add("hide"); $("mylist").classList.remove("hide");
+  const now = Date.now();
+  $("mylist").innerHTML = `<div class="row"><h2 class="grow">My bookings</h2><button class="btn alt sm" id="back">← Book</button></div>` + (myBookings.length ? myBookings.map(b => {
+    const st = STATUS[b.status] || [b.status, ""], start = b.startAt?.toMillis?.() ?? 0, early = start - now > (b.cancelHours || 2) * 3600000;
+    return `<div class="card"><div class="row"><b class="grow">${nice(b.date)}, ${hm(b.start)}</b><span class="tag ${st[1]}">${st[0]}</span></div>
+      <div>${esc(b.services.join(" + "))} with <b>${esc(b.barberName)}</b>${b.backupName ? ` <span class="mut">(backup ${esc(b.backupName)})</span>` : ""}</div>
+      <div class="mut">₹${b.total} total · booking amount ₹${b.advance} ${b.paid ? "<span class='tag ok'>paid</span>" : b.utr ? "<span class='tag warn'>waiting for shop to confirm</span>" : b.advance ? "<span class='tag bad'>not paid</span>" : ""}${b.credit && !b.creditUsedBy ? " <span class='tag ok'>credit available</span>" : b.creditUsedBy ? " <span class='tag'>credit used</span>" : ""}</div>
+      <div class="row" style="margin-top:8px">
+        ${b.status === "booked" && !b.paid && b.advance ? `<button class="btn sm" data-pay="${b.id}">Pay ₹${b.advance}</button>` : ""}
+        ${b.status === "booked" && start > now ? `<button class="btn sm red" data-cancel="${b.id}">Cancel${early ? "" : " (booking amount not returned)"}</button>` : ""}
+        ${b.status === "done" && !b.rated ? `<span class="mut">Rate ${esc(b.barberName)}:</span> ${[1, 2, 3, 4, 5].map(n => `<button class="btn alt sm" data-rate="${b.id}" data-n="${n}">${n}★</button>`).join("")}` : ""}
+        ${b.status === "done" ? `<button class="btn alt sm" data-again="${b.barber}">Book ${esc(b.barberName)} again</button>` : ""}
+      </div></div>`;
+  }).join("") : `<div class="card">No bookings yet.</div>`);
+  $("back").onclick = () => { mineOpen = false; backToBook(); };
+  scrollTo(0, 0);
+}
+$("mylist").onclick = async e => {
+  const t = e.target;
+  if (t.dataset.pay) showPay(myBookings.find(b => b.id === t.dataset.pay));
+  if (t.dataset.cancel) {
+    const b = myBookings.find(x => x.id === t.dataset.cancel), early = (b.startAt?.toMillis?.() ?? 0) - Date.now() > (b.cancelHours || 2) * 3600000;
+    if (!confirm(early ? "Cancel this booking? Your booking amount stays as credit for your next booking." : `It is less than ${b.cancelHours} hours to your time, so the booking amount will not be returned. Cancel anyway?`)) return;
+    try {
+      const batch = writeBatch(db);
+      batch.update(doc(db, "shops", shopId, "bookings", b.id), { status: "cancelled", cancelledAt: serverTimestamp(), ...(early && b.paid ? { credit: true } : {}) });
+      batch.delete(doc(db, "shops", shopId, "slots", b.id));
+      await batch.commit(); toast("Booking cancelled");
+    } catch (err) { toast("Could not cancel. Try again."); console.error(err); }
+  }
+  if (t.dataset.rate) {
+    const b = myBookings.find(x => x.id === t.dataset.rate);
+    try { await setDoc(doc(db, "shops", shopId, "reviews", b.id), { uid: user.uid, barber: b.barber, stars: +t.dataset.n, at: serverTimestamp() }); await updateDoc(doc(db, "shops", shopId, "bookings", b.id), { rated: +t.dataset.n }); toast("Thanks for rating!"); } catch (err) { toast("Could not save rating."); }
+  }
+  if (t.dataset.again) { pickState.b1 = t.dataset.again; pickState.b2 = null; mineOpen = false; backToBook(); }
+};
+
+// "Time for your next haircut" banner, with the same barber's next free times.
+function drawRemind(){
+  const last = myBookings.find(b => b.status === "done");
+  const upcoming = myBookings.some(b => b.status === "booked" && b.date >= today());
+  if (!last || upcoming || !shop) { $("remind").innerHTML = ""; return; }
+  const days = Math.round((new Date(today() + "T00:00") - new Date(last.date + "T00:00")) / 86400000);
+  if (days < (shop.remindDays || 25)) { $("remind").innerHTML = ""; return; }
+  $("remind").innerHTML = `<div class="card" style="background:#fbf3e0;border-color:#f0d9a6">💈 It has been <b>${days} days</b> since your last haircut with ${esc(last.barberName)}. <button class="link" id="rebook">Book ${esc(last.barberName)} again</button></div>`;
+  $("rebook").onclick = () => { pickState.b1 = last.barber; pickState.b2 = null; update(); $("days").scrollIntoView({ behavior: "smooth" }); };
+}
+</script>
+</body>
+</html>

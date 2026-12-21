@@ -1,0 +1,67 @@
+rules_version = '2';
+// Barber Slot database rules.
+//  shops/{shop}              public: name, area, services, prices. Only the owner can change it.
+//  shops/{shop}/barbers/{b}  public: barber profiles and weekly days. Only the owner can change them.
+//  shops/{shop}/slots/{id}   public: busy times only (no names or phone numbers), so customers can see free slots.
+//  shops/{shop}/bookings/{id} private: seen by the customer who booked and by the shop owner.
+//  shops/{shop}/reviews/{id} public: one star rating per finished booking.
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function signedIn() { return request.auth != null; }
+    function ownerOf(shop) { return signedIn() && get(/databases/$(database)/documents/shops/$(shop)).data.owner == request.auth.uid; }
+    function onlyChanges(keys) { return request.resource.data.diff(resource.data).affectedKeys().hasOnly(keys); }
+
+    match /shops/{shop} {
+      allow read: if true;
+      allow create: if signedIn() && request.resource.data.owner == request.auth.uid
+        && request.resource.data.name is string && request.resource.data.name.size() <= 60;
+      allow update: if signedIn() && resource.data.owner == request.auth.uid
+        && request.resource.data.owner == resource.data.owner;
+
+      match /barbers/{b} {
+        allow read: if true;
+        allow write: if ownerOf(shop);
+      }
+
+      match /slots/{id} {
+        allow read: if true;
+        allow create: if ownerOf(shop) || (signedIn() && request.resource.data.uid == request.auth.uid
+          && request.resource.data.keys().hasOnly(["uid", "barber", "date", "start", "mins"])
+          && request.resource.data.mins is int && request.resource.data.mins > 0 && request.resource.data.mins <= 240
+          && request.resource.data.start is int && request.resource.data.start >= 0 && request.resource.data.start < 1440);
+        allow update: if ownerOf(shop);
+        allow delete: if ownerOf(shop) || (signedIn() && resource.data.uid == request.auth.uid);
+      }
+
+      match /bookings/{id} {
+        allow read: if ownerOf(shop) || (signedIn() && resource.data.uid == request.auth.uid);
+        allow create: if (signedIn() && request.resource.data.uid == request.auth.uid
+            && request.resource.data.status == "booked" && request.resource.data.paid == false)
+          || ownerOf(shop);
+        // The owner can change anything. The customer can only cancel, say they paid, or leave a rating.
+        allow update: if ownerOf(shop)
+          || (signedIn() && resource.data.uid == request.auth.uid
+            && onlyChanges(["status", "utr", "rated", "creditUsedBy", "credit", "cancelledAt"])
+            && (request.resource.data.status == resource.data.status
+              || (resource.data.status == "booked" && request.resource.data.status == "cancelled"))
+            // The advance becomes credit only if cancelled early enough (cancelHours before the time).
+            && (!("credit" in request.resource.data) || request.resource.data.credit == false
+              || ("credit" in resource.data && resource.data.credit == true)
+              || request.time + duration.value(resource.data.cancelHours, "h") < resource.data.startAt));
+      }
+
+      match /reviews/{id} {
+        allow read: if true;
+        allow create: if signedIn() && request.resource.data.uid == request.auth.uid
+          && request.resource.data.stars is int && request.resource.data.stars >= 1 && request.resource.data.stars <= 5
+          && get(/databases/$(database)/documents/shops/$(shop)/bookings/$(id)).data.uid == request.auth.uid
+          && get(/databases/$(database)/documents/shops/$(shop)/bookings/$(id)).data.status == "done";
+      }
+    }
+
+    // Each customer's own name and phone, so they don't type it every time.
+    match /users/{uid} {
+      allow read, write: if signedIn() && request.auth.uid == uid;
+    }
+  }
+}
