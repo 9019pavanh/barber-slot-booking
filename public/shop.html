@@ -14,7 +14,7 @@
 <body>
 <header><span class="logo">✂ Barber Slot · Shop</span><span class="sp"></span><button id="install" class="hide">📲 Install</button><button id="who">Sign in</button></header>
 <nav class="tabs hide" id="tabs">
-  <button data-tab="today" class="on">Bookings</button><button data-tab="barbers">Barbers</button><button data-tab="due">Due for haircut</button><button data-tab="settings">Settings</button><button data-tab="share">Share link</button>
+  <button data-tab="today" class="on">Bookings</button><button data-tab="records">Records</button><button data-tab="barbers">Barbers</button><button data-tab="due">Due for haircut</button><button data-tab="settings">Settings</button><button data-tab="share">Share link</button>
 </nav>
 <main>
   <div id="signin" class="hide">
@@ -28,6 +28,14 @@
     <div id="stats" class="mut" style="margin:8px 0"></div>
     <div id="remind1h"></div>
     <div class="board" id="board"></div>
+  </section>
+
+  <section id="t-records" class="hide">
+    <h2>Appointment records</h2>
+    <div class="row rchips" id="rchips"><button data-r="7">Last 7 days</button><button data-r="30">Last 30 days</button><button data-r="month">This month</button><button data-r="next">Next 7 days</button></div>
+    <div class="row" style="margin:8px 0"><label class="mut">From <input type="date" id="rfrom" style="width:auto"></label><label class="mut">To <input type="date" id="rto" style="width:auto"></label></div>
+    <div class="rsum" id="rsum"></div>
+    <div id="rlist"></div>
   </section>
 
   <section id="t-barbers" class="hide">
@@ -50,7 +58,7 @@
 
 <script src="https://cdn.jsdelivr.net/npm/qrcode-generator@1.4.4/qrcode.js"></script>
 <script type="module">
-import { db, $, esc, login, logout, onUser, shrinkCover, DEFAULT_SERVICES, LANGS, DAYS, nice, today, addDays, hm, toMin, works, daySlots, freeStarts, waLink, stars, avatar, toast, shrinkPhoto, S, SHOP_DEFAULTS, advanceFor } from "/common.js";
+import { db, $, esc, login, logout, onUser, shrinkCover, DEFAULT_SERVICES, LANGS, DAYS, nice, today, addDays, hm, toMin, works, daySlots, freeStarts, waLink, stars, avatar, toast, shrinkPhoto, S, SHOP_DEFAULTS, advanceFor, dayRecords, outcome } from "/common.js";
 import { collection, doc, getDocs, onSnapshot, query, where, addDoc, setDoc, updateDoc, deleteDoc, writeBatch, serverTimestamp, Timestamp } from "https://www.gstatic.com/firebasejs/10.12.2/firebase-firestore.js";
 
 let user = null, shopId = null, shop = null, barbers = [], ratings = {}, day = today(), bookings = [], unsubs = [], dayUnsub = null;
@@ -98,8 +106,41 @@ function tab(t){
   if (!$("t-" + t)) t = "today";
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.tab === t));
   document.querySelectorAll("section").forEach(s => s.classList.toggle("hide", s.id !== "t-" + t));
-  history.replaceState(null, "", "#" + t); if (t === "due") loadDue();
+  history.replaceState(null, "", "#" + t); if (t === "due") loadDue(); if (t === "records") loadRecords();
 }
+
+// ---------------- Records: what happened on each day ----------------
+const RNAME = { done: "Done", missed: "Did not come", cancelled: "Cancelled", open: "Not marked", coming: "To come" };
+const RTAG = { done: "ok", missed: "bad", cancelled: "bad", open: "warn", coming: "peak" };
+let rRange = "7", rRun = 0;
+function setRange(r){
+  rRange = r; const t = today();
+  const [f, to] = r === "30" ? [addDays(t, -29), t] : r === "month" ? [t.slice(0, 8) + "01", t] : r === "next" ? [t, addDays(t, 6)] : [addDays(t, -6), t];
+  $("rfrom").value = f; $("rto").value = to;
+}
+$("rchips").onclick = e => { const r = e.target.dataset.r; if (r) { setRange(r); loadRecords(); } };
+$("rfrom").onchange = $("rto").onchange = () => { rRange = ""; loadRecords(); };
+async function loadRecords(){
+  if (rRange) setRange(rRange);
+  document.querySelectorAll("#rchips button").forEach(b => b.classList.toggle("on", b.dataset.r === rRange));
+  const from = $("rfrom").value, to = $("rto").value, run = ++rRun;
+  const fail = m => { $("rsum").innerHTML = ""; $("rlist").innerHTML = `<div class="card">${m}</div>`; };
+  if (!from || !to || from > to) return fail("Pick a From date that is before the To date.");
+  if (addDays(from, 366) < to) return fail("Pick one year or less.");
+  let list;
+  try { list = (await getDocs(query(collection(db, "shops", shopId, "bookings"), where("date", ">=", from), where("date", "<=", to)))).docs.map(d => d.data()); }
+  catch (e) { if (run === rRun) fail("Could not load the records. Check your internet and try again."); return; }
+  if (run !== rRun) return; // a newer range was picked while this one was loading
+  const { days, total } = dayRecords(list, from, to);
+  const box = (n, l, c) => `<div class="${c}"><b>${n}</b>${l}</div>`;
+  $("rsum").innerHTML = box(total.all, "Appointments", "") + ["done", "missed", "cancelled", "open", "coming"].map(k => box(total[k], RNAME[k], k)).join("");
+  $("rlist").innerHTML = days.map(d => d.all ? `<details class="card rday"><summary><b class="grow">${nice(d.date)}${d.date === today() ? " (today)" : ""}</b><span>${d.all} appointment${d.all === 1 ? "" : "s"}</span>
+      <span class="rtags">${["done", "missed", "cancelled", "open", "coming"].filter(k => d[k]).map(k => `<span class="tag ${RTAG[k]}">${d[k]} ${RNAME[k].toLowerCase()}</span>`).join("")}</span></summary>
+      ${d.list.map(b => `<div class="ritem"><b>${hm(b.start)}</b><span class="grow">${esc(b.name)}<br><span class="mut">${esc((b.services || []).join(" + "))} with ${esc(b.barberName)}</span></span><span class="tag ${RTAG[outcome(b)]}">${RNAME[outcome(b)]}</span></div>`).join("")}
+      <button class="btn alt sm" data-day="${d.date}">Open this day${d.open ? " to mark them" : ""}</button></details>`
+    : `<div class="card rday none"><b class="grow">${nice(d.date)}${d.date === today() ? " (today)" : ""}</b><span class="mut">No appointments</span></div>`).join("");
+}
+$("rlist").onclick = e => { const d = e.target.dataset.day; if (!d) return; day = d; $("bdate").value = d; watchDay(); tab("today"); };
 
 // ---------------- Bookings board ----------------
 $("bdate").value = day;

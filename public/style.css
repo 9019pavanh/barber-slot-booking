@@ -98,3 +98,10 @@ button.btn.alt{box-shadow:none}
 .how3 b{color:#7a1f2b}
 .tabs button.on{color:#7a1f2b;border-color:#e0a526}
 .cover,.shopc .cv{height:auto;aspect-ratio:900/420;max-height:360px}
+.rchips button{font:inherit;font-size:14px;padding:7px 12px;border-radius:999px;border:1px solid var(--line);background:#fff;color:inherit;cursor:pointer}
+.rchips button.on{background:var(--acc);color:#fff;border-color:var(--acc)}
+.rsum{display:grid;grid-template-columns:repeat(auto-fit,minmax(96px,1fr));gap:8px}
+.rsum div{background:#fff;border:1px solid var(--line);border-radius:12px;padding:10px;text-align:center;font-size:13px;color:var(--mut)}
+.rsum b{display:block;font-size:24px;color:#161a2e}.rsum .done b{color:var(--ok)}.rsum .missed b,.rsum .cancelled b{color:var(--bad)}.rsum .open b{color:var(--warn)}
+.rday summary,.rday.none{display:flex;gap:8px;align-items:center;flex-wrap:wrap}.rday summary{cursor:pointer}.rday summary::before{content:"›";font-weight:700;color:var(--acc)}.rday[open] summary::before{content:"⌄"}
+.rday .rtags{flex-basis:100%}.ritem{display:flex;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line);margin-top:8px}.ritem>b{min-width:72px}

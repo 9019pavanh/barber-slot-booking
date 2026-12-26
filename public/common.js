@@ -143,3 +143,13 @@ if ("serviceWorker" in navigator && location.protocol === "https:") navigator.se
 let installEvt = null;
 addEventListener("beforeinstallprompt", e => { e.preventDefault(); installEvt = e; document.getElementById("install")?.classList.remove("hide"); });
 addEventListener("DOMContentLoaded", () => { const b = document.getElementById("install"); if (b) b.onclick = async () => { if (!installEvt) return; installEvt.prompt(); await installEvt.userChoice; installEvt = null; b.classList.add("hide"); }; });
+
+// Owner's records: one row for every day from `from` to `to`, newest first, also the days with no appointments.
+// "open" = the day has passed but nobody marked it Done or Did not come. "coming" = today or later, not finished yet.
+export const outcome = (b, now = today()) => b.status === "done" ? "done" : b.status === "noshow" ? "missed" : b.status === "cancelled" ? "cancelled" : b.date < now ? "open" : "coming";
+export function dayRecords(list, from, to, now = today()){
+  const row = date => ({ date, all: 0, done: 0, missed: 0, cancelled: 0, open: 0, coming: 0, list: [] });
+  const days = {}, total = row(""); for (let d = from; d <= to; d = addDays(d, 1)) days[d] = row(d);
+  [...list].sort((a, b) => a.start - b.start).forEach(b => { const r = days[b.date]; if (!r) return; const o = outcome(b, now); [r, total].forEach(x => { x.all++; x[o]++; }); r.list.push(b); });
+  return { days: Object.values(days).reverse(), total };
+}
