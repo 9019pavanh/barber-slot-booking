@@ -35,6 +35,7 @@
     <div class="row rchips" id="rchips"><button data-r="7">Last 7 days</button><button data-r="30">Last 30 days</button><button data-r="month">This month</button><button data-r="next">Next 7 days</button></div>
     <div class="row" style="margin:8px 0"><label class="mut">From <input type="date" id="rfrom" style="width:auto"></label><label class="mut">To <input type="date" id="rto" style="width:auto"></label></div>
     <div class="rsum" id="rsum"></div>
+    <div id="rper"></div>
     <div id="rlist"></div>
   </section>
 
@@ -124,18 +125,20 @@ async function loadRecords(){
   if (rRange) setRange(rRange);
   document.querySelectorAll("#rchips button").forEach(b => b.classList.toggle("on", b.dataset.r === rRange));
   const from = $("rfrom").value, to = $("rto").value, run = ++rRun;
-  const fail = m => { $("rsum").innerHTML = ""; $("rlist").innerHTML = `<div class="card">${m}</div>`; };
+  const fail = m => { $("rsum").innerHTML = $("rper").innerHTML = ""; $("rlist").innerHTML = `<div class="card">${m}</div>`; };
   if (!from || !to || from > to) return fail("Pick a From date that is before the To date.");
   if (addDays(from, 366) < to) return fail("Pick one year or less.");
   let list;
   try { list = (await getDocs(query(collection(db, "shops", shopId, "bookings"), where("date", ">=", from), where("date", "<=", to)))).docs.map(d => d.data()); }
   catch (e) { if (run === rRun) fail("Could not load the records. Check your internet and try again."); return; }
   if (run !== rRun) return; // a newer range was picked while this one was loading
-  const { days, total } = dayRecords(list, from, to);
+  const { days, total, per } = dayRecords(list, from, to), rs = v => "₹" + v.toLocaleString("en-IN");
   const box = (n, l, c) => `<div class="${c}"><b>${n}</b>${l}</div>`;
-  $("rsum").innerHTML = box(total.all, "Appointments", "") + ["done", "missed", "cancelled", "open", "coming"].map(k => box(total[k], RNAME[k], k)).join("");
+  $("rsum").innerHTML = box(total.all, "Appointments", "") + ["done", "missed", "cancelled", "open", "coming"].map(k => box(total[k], RNAME[k], k)).join("") + box(rs(total.money), "Earned (done)", "done");
+  const team = [...barbers.map(b => per[b.id] || { name: b.name, all: 0, done: 0, missed: 0, money: 0 }), ...Object.keys(per).filter(id => !bar(id)).map(id => per[id])];
+  $("rper").innerHTML = team.length ? `<h2>By barber</h2><div class="card list">${team.map(w => `<div class="it"><span class="grow"><b>${esc(w.name)}</b><br><span class="mut">${w.all} appointment${w.all === 1 ? "" : "s"} · ${w.done} done · ${w.missed} did not come</span></span><b>${rs(w.money)}</b></div>`).join("")}</div><h2>Day by day</h2>` : "";
   $("rlist").innerHTML = days.map(d => d.all ? `<details class="card rday"><summary><b class="grow">${nice(d.date)}${d.date === today() ? " (today)" : ""}</b><span>${d.all} appointment${d.all === 1 ? "" : "s"}</span>
-      <span class="rtags">${["done", "missed", "cancelled", "open", "coming"].filter(k => d[k]).map(k => `<span class="tag ${RTAG[k]}">${d[k]} ${RNAME[k].toLowerCase()}</span>`).join("")}</span></summary>
+      <span class="rtags">${["done", "missed", "cancelled", "open", "coming"].filter(k => d[k]).map(k => `<span class="tag ${RTAG[k]}">${d[k]} ${RNAME[k].toLowerCase()}</span>`).join("")}${d.money ? `<span class="tag ok">${rs(d.money)} earned</span>` : ""}</span></summary>
       ${d.list.map(b => `<div class="ritem"><b>${hm(b.start)}</b><span class="grow">${esc(b.name)}<br><span class="mut">${esc((b.services || []).join(" + "))} with ${esc(b.barberName)}</span></span><span class="tag ${RTAG[outcome(b)]}">${RNAME[outcome(b)]}</span></div>`).join("")}
       <button class="btn alt sm" data-day="${d.date}">Open this day${d.open ? " to mark them" : ""}</button></details>`
     : `<div class="card rday none"><b class="grow">${nice(d.date)}${d.date === today() ? " (today)" : ""}</b><span class="mut">No appointments</span></div>`).join("");

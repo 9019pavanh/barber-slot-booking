@@ -148,8 +148,8 @@ addEventListener("DOMContentLoaded", () => { const b = document.getElementById("
 // "open" = the day has passed but nobody marked it Done or Did not come. "coming" = today or later, not finished yet.
 export const outcome = (b, now = today()) => b.status === "done" ? "done" : b.status === "noshow" ? "missed" : b.status === "cancelled" ? "cancelled" : b.date < now ? "open" : "coming";
 export function dayRecords(list, from, to, now = today()){
-  const row = date => ({ date, all: 0, done: 0, missed: 0, cancelled: 0, open: 0, coming: 0, list: [] });
-  const days = {}, total = row(""); for (let d = from; d <= to; d = addDays(d, 1)) days[d] = row(d);
-  [...list].sort((a, b) => a.start - b.start).forEach(b => { const r = days[b.date]; if (!r) return; const o = outcome(b, now); [r, total].forEach(x => { x.all++; x[o]++; }); r.list.push(b); });
-  return { days: Object.values(days).reverse(), total };
+  const row = date => ({ date, all: 0, done: 0, missed: 0, cancelled: 0, open: 0, coming: 0, money: 0, list: [] });
+  const days = {}, total = row(""), per = {}; for (let d = from; d <= to; d = addDays(d, 1)) days[d] = row(d);
+  [...list].sort((a, b) => a.start - b.start).forEach(b => { const r = days[b.date]; if (!r) return; const o = outcome(b, now); [r, total, per[b.barber] ||= { ...row(""), name: b.barberName }].forEach(x => { x.all++; x[o]++; if (o === "done") x.money += +b.total || 0; }); r.list.push(b); });
+  return { days: Object.values(days).reverse(), total, per };
 }

@@ -22,7 +22,7 @@ Book a barber and a time slot from your phone. Built for barber shops in Bengalu
 - Settings: hours (default 6 am – 10 pm), lunch and tea breaks, services and prices,
   booking amount with **peak-time extra**, **urgent extra** and **early-booking discount**.
 - Share link and QR code for the counter.
-- Records: for any dates, how many appointments each day had, and how many were done, did not come, cancelled or were never marked.
+- Records: for any dates, how many appointments each day had, and how many were done, did not come, cancelled or were never marked, with earnings and a count for each barber.
 
 ## Install on your phone
 Open the link in Chrome on Android and tap **Install** (or menu ⋮ → *Add to Home screen*).
